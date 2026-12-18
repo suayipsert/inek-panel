@@ -312,6 +312,8 @@ h1,h2,h3 {{ font-family:Georgia,'Times New Roman',serif; color:{GREEN}; letter-s
 [data-testid=stSidebar] * {{ color:#EAF3EC !important; }}
 div.kpigrid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }}
 div.kpigrid .kpi {{ margin:0; }}
+[data-testid=stSidebar] button {{ background:rgba(255,255,255,.12) !important; border:1px solid rgba(255,255,255,.55) !important; }}
+[data-testid=stSidebar] button:hover {{ background:rgba(255,255,255,.22) !important; }}
 [data-testid=stSidebar] [role=radiogroup] label {{ padding:7px 10px; border-radius:8px; }}
 [data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.10); }}
 .kart {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; margin-bottom:10px; }}

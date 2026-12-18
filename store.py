@@ -31,7 +31,8 @@ def yeni_id() -> str:
 
 
 def simdi() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%Y-%m-%d %H:%M")
 
 
 class _Taban:

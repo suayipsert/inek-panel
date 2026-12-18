@@ -158,7 +158,7 @@ def _suru_durumu(V: dict) -> None:
         f = go.Figure(go.Pie(labels=list(kat), values=list(kat.values()), hole=0.55, textinfo="value", sort=False))
         f.update_layout(title="Sürü dağılımı", height=330, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)",
                         legend=dict(orientation="h", y=-0.1))
-        st.plotly_chart(f, use_container_width=True)
+        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     g = x[x["Üreme"].isin(["Gebe", "Gebe (kuruda)"]) & x["Beklenen Doğum"].notna()]
     if len(g):
         gun = ay_gun = logic.ayar_al(ay, "gebelik_gun")
@@ -170,7 +170,7 @@ def _suru_durumu(V: dict) -> None:
         xs = list(range(1, 10))
         f = go.Figure(go.Bar(x=[f"{i}. ay" for i in xs], y=[aylar.get(i, 0) for i in xs], marker_color=ortak.GREEN_MID))
         f.update_layout(title="Gebelerin gebelik ayına göre dağılımı", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(f, use_container_width=True)
+        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     k = logic.gostergeler(t, V["o"], V["h"], V["s"], b)
     hazir = kat.get("Tohumlanmaya hazır", 0)
     kpi_satiri([("Doğum aralığı", f"{fmt(k['dogum_araligi'], 0)} gün", ""),
@@ -440,9 +440,10 @@ def hayvan_karti(V: dict) -> None:
         s["_t"] = s["Tarih"].map(tarih_oku)
         s["_v"] = s["Toplam"].map(sayi)
         s = s.sort_values("_t").tail(90)
-        f = go.Figure(go.Scatter(x=s["_t"], y=s["_v"], mode="lines+markers", line=dict(color=ortak.GREEN)))
+        f = go.Figure(go.Scatter(x=[tr_tarih(t) for t in s["_t"]], y=s["_v"], mode="lines+markers", line=dict(color=ortak.GREEN)))
         f.update_layout(title="Günlük süt (lt)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(f, use_container_width=True)
+        f.update_xaxes(type="category", nticks=6)
+        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     tar = ev[ev["Tür"] == "Tartım"].copy()
     if h["Doğum Ağırlığı"] or not tar.empty:
         pts = []
@@ -453,10 +454,11 @@ def hayvan_karti(V: dict) -> None:
         if len(pts) >= 2:
             gun = (pts[-1][0] - pts[0][0]).days
             gcaa = (pts[-1][1] - pts[0][1]) / gun * 1000 if gun > 0 else None
-            f = go.Figure(go.Scatter(x=[p[0] for p in pts], y=[p[1] for p in pts], mode="lines+markers", line=dict(color=ortak.BLUE)))
+            f = go.Figure(go.Scatter(x=[tr_tarih(p[0]) for p in pts], y=[p[1] for p in pts], mode="lines+markers", line=dict(color=ortak.BLUE)))
             f.update_layout(title=f"Ağırlık (kg)  ·  günlük canlı ağırlık artışı {fmt(gcaa, 0)} g/gün" if gcaa else "Ağırlık (kg)",
                             height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(f, use_container_width=True)
+            f.update_xaxes(type="category", nticks=6)
+            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     st.markdown("#### Geçmiş")
     if ev.empty:
         st.caption("Bu hayvan için kayıt yok.")
@@ -695,7 +697,7 @@ def ureme(V: dict) -> None:
             say = bd.groupby("Ay").size().reset_index(name="Hayvan")
             f = go.Figure(go.Bar(x=say["Ay"], y=say["Hayvan"], marker_color=ortak.GREEN_MID))
             f.update_layout(title="Aylara göre beklenen doğum", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(f, use_container_width=True)
+            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             goster(x, ["Sırt No", "Ad", "Küpe No", "Beklenen Doğum", "Kuruya Çıkış", "Üreme"])
     with sekmeler[4]:
         p = _sperma_basari(V)
@@ -803,9 +805,10 @@ def sut(V: dict) -> None:
                 yz = 100 * fark / onceki.iloc[-1] if onceki.iloc[-1] else 0
                 kpi_satiri([(f"Son kayıt ({tr_tarih(son)})", f"{fmt(gun[son], 0)} lt", ""),
                             ("Önceki kayda göre", f"{'+' if fark >= 0 else ''}{fmt(fark, 0)} lt", f"%{fmt(yz, 1)}")])
-            f = go.Figure(go.Scatter(x=gun.index, y=gun.values, mode="lines+markers", line=dict(color=ortak.GREEN)))
+            f = go.Figure(go.Scatter(x=[tr_tarih(t) for t in gun.index], y=gun.values, mode="lines+markers", line=dict(color=ortak.GREEN)))
             f.update_layout(title="Günlük toplam süt (lt) — son 90 gün", height=280, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(f, use_container_width=True)
+            f.update_xaxes(type="category", nticks=6)
+            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             son7 = sd[sd["_t"] > b - timedelta(days=7)]
             if not son7.empty:
                 ort = son7.groupby("Küpe No")["_v"].mean().reset_index(name="Ort. lt/gün")
@@ -992,7 +995,7 @@ def yem(V: dict) -> None:
             ay = ya.groupby("Ay")["Tutar"].apply(lambda s: s.map(sayi).sum()).reset_index()
             f = go.Figure(go.Bar(x=ay["Ay"], y=ay["Tutar"], marker_color=ortak.GREEN_MID))
             f.update_layout(title="Aylık yem alımı (TL)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(f, use_container_width=True)
+            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             with st.expander("Bir kaydı sil"):
                 sec = st.selectbox("Kayıt", list(y["ID"]), index=None, placeholder="Seçin",
                                    format_func=lambda i: f"{tr_tarih(y[y['ID'] == i].iloc[0]['Tarih'])} · {y[y['ID'] == i].iloc[0]['Tür']} · {y[y['ID'] == i].iloc[0]['Yem']} · {y[y['ID'] == i].iloc[0]['Miktar']}")
@@ -1064,7 +1067,7 @@ def tarla(V: dict) -> None:
             by = x.groupby("Kalem")["_v"].sum().sort_values()
             f = go.Figure(go.Bar(x=by.values, y=by.index, orientation="h", marker_color=ortak.GREEN_MID))
             f.update_layout(title="Kalemlere göre toplam (TL)", height=60 + 34 * len(by), margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(f, use_container_width=True)
+            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
         g = x[["Tarih", "Kalem", "Açıklama", "Miktar", "Birim", "Tutar", "Tedarikçi", "Not"]].copy()
         g["Tarih"] = g["Tarih"].map(tr_tarih)
         st.dataframe(g, hide_index=True, use_container_width=True)
@@ -1157,7 +1160,7 @@ def raporlar(V: dict) -> None:
     yap = sf.groupby("Sınıf").size()
     f = go.Figure(go.Bar(x=list(yap.index), y=list(yap.values), marker_color=ortak.GREEN_MID))
     f.update_layout(title="Sürü yapısı", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(f, use_container_width=True)
+    st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     o = V["o"]
     dg = o[o["Tür"] == "Doğum"].copy()
     if not dg.empty:
@@ -1166,12 +1169,12 @@ def raporlar(V: dict) -> None:
         aylik = dg.groupby("Ay").size().tail(12)
         f = go.Figure(go.Bar(x=list(aylik.index), y=list(aylik.values), marker_color=ortak.BLUE))
         f.update_layout(title="Aylık doğum sayısı", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(f, use_container_width=True)
+        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     dim = sf[sf["Sınıf"] == "İnek"]["DIM"].dropna()
     if len(dim):
         f = go.Figure(go.Histogram(x=dim, xbins=dict(size=30), marker_color=ortak.GREEN_MID))
         f.update_layout(title="Laktasyon günü dağılımı (30 günlük aralıklar)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(f, use_container_width=True)
+        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     _mali_ozet(V)
     st.download_button("Tüm kayıtları Excel olarak indir (yedek)", _excel(V), file_name=f"{ortak.ciftlik_adi()}_{b.isoformat()}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

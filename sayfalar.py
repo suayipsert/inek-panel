@@ -1211,6 +1211,8 @@ AYAR_ACIKLAMA = {
     "kuruya_uyari_gun": "Kuruya çıkarmaya kaç gün kala uyar",
     "sut_dusus_yuzde": "Süt düşüşü uyarısı (%): son 3 gün, önceki 2 haftanın bu yüzdesinin altına inerse",
     "uzun_bos_gun": "Doğumdan bu kadar gün geçtiği halde gebe değilse 'uzun süredir boş'",
+    "olgun_agirlik_kg": "Olgun inek ağırlığı (kg) — 3. laktasyon ve üzeri ineklerin ortalaması; 0 = düve hatırlatması kapalı",
+    "duve_tohumlama_yuzde": "Düve, olgun ağırlığın yüzde kaçına ulaşınca tohumlamaya hazır sayılır",
 }
 
 
@@ -1240,13 +1242,14 @@ def ayarlar_sayfasi(V: dict) -> None:
         return
     with sek[1]:
         st.caption("Bu değerler genel kabul gören varsayılanlardır; veterinerinizin önerisine göre değiştirebilirsiniz.")
+        st.caption("Dayanak (üniversite yayın birimleri ve MSD Veteriner El Kitabı): gebelik 279–283 gün; ilk tohumlama bekleme süresi 60 gün (düvede 80–90); kızgınlık döngüsü 18–24 gün; kuru dönem 60 gün; düve olgun ağırlığın yaklaşık %55'inde tohumlanır (çoğunlukla 13–15 ay).")
         yeni = {}
         with st.form("ayarlar"):
             c = st.columns(2)
             for i, (k, ac) in enumerate(AYAR_ACIKLAMA.items()):
                 yeni[k] = c[i % 2].text_input(ac, V["ay"][k], key=f"ay_{k}")
             if st.form_submit_button("Ayarları kaydet", type="primary", use_container_width=True):
-                bad = [ac for k, ac in AYAR_ACIKLAMA.items() if sayi(yeni[k], -1) <= 0]
+                bad = [ac for k, ac in AYAR_ACIKLAMA.items() if sayi(yeni[k], -1) < (0 if k == "olgun_agirlik_kg" else 1e-9)]
                 if bad:
                     st.error("Sayı olmalı: " + "; ".join(bad))
                 else:

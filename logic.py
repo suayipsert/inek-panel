@@ -18,6 +18,8 @@ VARSAYILAN_AYAR = {
     "kuruya_uyari_gun": "10",
     "sut_dusus_yuzde": "85",       # son 3 gün ortalaması, önceki 14 gün ortalamasının bu yüzdesinin altına inerse uyar
     "uzun_bos_gun": "120",         # doğumdan bu kadar gün geçti ve hâlâ gebe değil
+    "olgun_agirlik_kg": "0",       # çiftliğin olgun inek ağırlığı (kg); 0 = düve tohumlama hatırlatması kapalı
+    "duve_tohumlama_yuzde": "55",  # düve, olgun ağırlığın bu yüzdesine ulaşınca tohumlamaya hazır
 }
 
 SINIFLAR = ["İnek", "Düve", "Buzağı", "Boğa", "Dana / Tosun (besi)"]
@@ -240,6 +242,18 @@ def uyarilar(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame
             ekle("Et çekme süresinde — KESME / SATMA", "sari", r, f"{tr_tarih(ec)} tarihine kadar", ec)
     sk = ayar_al(g, "sutten_kesim_gun")
     o = _olaylar_hazirla(olaylar)
+    # düve: son tartım, olgun ağırlığın belirlenen yüzdesine ulaştıysa tohumlamaya hazır
+    olgun = ayar_al(g, "olgun_agirlik_kg")
+    if olgun > 0:
+        hedef = olgun * ayar_al(g, "duve_tohumlama_yuzde") / 100.0
+        for _, r in sirada[(sirada["Sınıf"] == "Düve") & (sirada["Üreme"] == "Boş")].iterrows():
+            t = o[(o["Küpe No"] == r["Küpe No"]) & (o["Tür"] == "Tartım")].sort_values("_t")
+            if t.empty:
+                continue
+            kg = sayi(t.iloc[-1]["Değer"], 0)
+            if kg >= hedef > 0:
+                ekle("Düve tohumlamaya hazır", "yesil", r,
+                     f"Son tartım {kg:.0f} kg (hedef {hedef:.0f} kg = olgun ağırlığın %{ayar_al(g, 'duve_tohumlama_yuzde')}'i)", t.iloc[-1]["_t"])
     kesilenler = set(o[o["Tür"] == "Sütten Kesim"]["Küpe No"])
     for _, r in sirada[sirada["Sınıf"] == "Buzağı"].iterrows():
         gun = yas_gun(r["Doğum Tarihi"], bugun)

@@ -44,6 +44,38 @@ def _bildir_yenile(mesaj: str) -> None:
     st.rerun()
 
 
+def _liste_yonet(d, sekme: str, alanlar: list, zorunlu: list, anahtar: str) -> None:
+    """Telefonda rahat liste: tablo + 'Ekle' formu + silme. alanlar: (kolon, etiket, secenekler|None, ipucu)."""
+    p = d.oku(sekme)
+    if p.empty:
+        st.caption("Henüz kayıt yok.")
+    else:
+        st.dataframe(p.drop(columns=["ID"]), hide_index=True, use_container_width=True)
+    with st.form(f"{anahtar}_form", clear_on_submit=True):
+        st.markdown("**Yeni ekle**")
+        v = {}
+        for kolon, etiket, sec, ipucu in alanlar:
+            if sec:
+                v[kolon] = st.selectbox(etiket, sec, help=ipucu)
+            else:
+                v[kolon] = st.text_input(etiket, help=ipucu)
+        if st.form_submit_button("Ekle", type="primary", use_container_width=True):
+            eksik = [e for k, e, _, _ in alanlar if k in zorunlu and not str(v[k]).strip()]
+            if eksik:
+                st.error("Şunu yazın: " + ", ".join(eksik))
+            else:
+                kayit = {k: str(x).strip().replace(",", ".") if k.endswith("(gün)") or k.startswith("Kg") else str(x).strip() for k, x in v.items()}
+                kayit["ID"] = yeni_id()
+                d.ekle(sekme, [kayit])
+                _bildir_yenile("Eklendi.")
+    if not p.empty:
+        secim = st.selectbox("Silinecek kayıt", list(p["ID"]), index=None, placeholder="Seçin", key=f"{anahtar}_sil",
+                             format_func=lambda i: " · ".join(str(x) for x in p[p["ID"] == i].iloc[0][[c for c in p.columns if c != "ID"][:3]] if str(x).strip()))
+        if secim and st.button("Seçili kaydı sil", key=f"{anahtar}_silbtn"):
+            d.sil(sekme, "ID", secim)
+            _bildir_yenile("Silindi.")
+
+
 def _kim() -> str:
     return st.session_state.get("kullanici", "")
 
@@ -874,30 +906,20 @@ def saglik(V: dict) -> None:
             st.dataframe(x, hide_index=True, use_container_width=True)
     with s3:
         st.caption("Çiftliğinizin aşı/bakım takvimini siz tanımlarsınız (ör. veterinerinizin söylediği). Panel yalnızca yazdığınız aralıklara göre hatırlatır; ilaç dozu veya aralık önermez.")
-        p = d.oku("Aşı Programı")
-        ed = st.data_editor(p.drop(columns=["ID"]) if not p.empty else pd.DataFrame(columns=[c for c in SEKMELER["Aşı Programı"] if c != "ID"]),
-                            num_rows="dynamic", use_container_width=True, hide_index=True, key="asi_prog",
-                            column_config={"Kimlere": st.column_config.SelectboxColumn("Kimlere", options=["Hepsi", "İnek", "Düve", "Buzağı", "Boğa", "Dana / Tosun (besi)"]),
-                                           "Tekrar (gün)": st.column_config.TextColumn("Tekrar (gün)", help="Kaç günde bir tekrar edilir; tek seferlikse boş"),
-                                           "İlk Uygulama (gün)": st.column_config.TextColumn("İlk uygulama (doğumdan kaç gün sonra)", help="Yaşa göre ilk uygulama; boş = hemen")})
-        if st.button("Aşı programını kaydet", type="primary"):
-            e = ed.copy().fillna("")
-            e = e[e["Ad"].astype(str).str.strip() != ""]
-            e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
-            d.degistir_hepsi("Aşı Programı", e[SEKMELER["Aşı Programı"]])
-            _bildir_yenile("Kaydedildi.")
+        _liste_yonet(d, "Aşı Programı", [
+            ("Ad", "Aşı / bakım adı", None, None),
+            ("Kimlere", "Kimlere", ["Hepsi", "İnek", "Düve", "Buzağı", "Boğa", "Dana / Tosun (besi)"], None),
+            ("Tekrar (gün)", "Tekrar (gün)", None, "Kaç günde bir tekrar edilir; tek seferlikse boş bırakın"),
+            ("İlk Uygulama (gün)", "İlk uygulama (doğumdan kaç gün sonra)", None, "Yaşa göre ilk uygulama; boş = hemen"),
+            ("Not", "Not", None, None)], ["Ad"], "asi_prog")
     with s4:
         st.caption(SUT_ILAC_NOTU)
-        p = d.oku("İlaçlar")
-        ed = st.data_editor(p.drop(columns=["ID"]) if not p.empty else pd.DataFrame(columns=[c for c in SEKMELER["İlaçlar"] if c != "ID"]),
-                            num_rows="dynamic", use_container_width=True, hide_index=True, key="ilac_liste",
-                            column_config={"Tür": st.column_config.SelectboxColumn("Tür", options=["Antibiyotik", "Aşı", "Parazit", "Vitamin", "Ağrı/ateş", "Diğer"])})
-        if st.button("İlaç listesini kaydet", type="primary"):
-            e = ed.copy().fillna("")
-            e = e[e["Ad"].astype(str).str.strip() != ""]
-            e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
-            d.degistir_hepsi("İlaçlar", e[SEKMELER["İlaçlar"]])
-            _bildir_yenile("Kaydedildi.")
+        _liste_yonet(d, "İlaçlar", [
+            ("Ad", "İlaç adı", None, None),
+            ("Tür", "Tür", ["Antibiyotik", "Aşı", "Parazit", "Vitamin", "Ağrı/ateş", "Diğer"], None),
+            ("Süt Çekme (gün)", "Süt çekme (gün)", None, "Prospektüsten veya veterinerden öğrenip yazın"),
+            ("Et Çekme (gün)", "Et çekme (gün)", None, "Prospektüsten veya veterinerden öğrenip yazın"),
+            ("Not", "Not", None, None)], ["Ad"], "ilac_liste")
 
 
 # =====================================================================  YEM
@@ -948,14 +970,10 @@ def yem(V: dict) -> None:
     with s2:
         rs = d.oku("Rasyon")
         st.caption("Gruba göre günlük yem (kg/baş/gün) girin. Maliyet, o yemin SON alım birim fiyatından hesaplanır.")
-        ed = st.data_editor(rs.drop(columns=["ID"]) if not rs.empty else pd.DataFrame(columns=["Grup", "Yem", "Kg / Baş / Gün"]),
-                            num_rows="dynamic", use_container_width=True, hide_index=True, key="rasyon_ed")
-        if st.button("Rasyonu kaydet", type="primary"):
-            e = ed.copy().fillna("")
-            e = e[(e["Grup"].astype(str).str.strip() != "") & (e["Yem"].astype(str).str.strip() != "")]
-            e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
-            d.degistir_hepsi("Rasyon", e[SEKMELER["Rasyon"]])
-            _bildir_yenile("Kaydedildi.")
+        _liste_yonet(d, "Rasyon", [
+            ("Grup", "Grup", None, "ör. Sağmal, Kuru, Buzağı"),
+            ("Yem", "Yem adı", None, "Yem sayfasındaki adla aynı yazın"),
+            ("Kg / Baş / Gün", "Kg / baş / gün", None, None)], ["Grup", "Yem"], "rasyon_ed")
         if not rs.empty and not y.empty:
             ya = y[y["Tür"] == "Alım"].copy()
             ya["_t"] = ya["Tarih"].map(tarih_oku)

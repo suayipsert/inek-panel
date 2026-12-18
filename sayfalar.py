@@ -38,6 +38,12 @@ def veri() -> dict:
     return {"d": d, "h": h, "o": o, "s": s, "ay": ay, "b": b, "t": logic.hayvan_tablosu(h, o, ay, b)}
 
 
+def _bildir_yenile(mesaj: str) -> None:
+    """Başarı mesajını saklayıp sayfayı yeniler; mesaj yenilemeden sonra gösterilir."""
+    st.session_state["_bildir"] = mesaj
+    st.rerun()
+
+
 def _kim() -> str:
     return st.session_state.get("kullanici", "")
 
@@ -464,8 +470,7 @@ def hayvan_karti(V: dict) -> None:
                                format_func=lambda i: f"{tr_tarih(ev[ev['ID'] == i].iloc[0]['Tarih'])} · {ev[ev['ID'] == i].iloc[0]['Tür']} · {ev[ev['ID'] == i].iloc[0]['Detay']}")
             if sec and st.button("Seçili kaydı sil", key="ev_sil"):
                 d.sil("Olaylar", "ID", sec)
-                st.success("Silindi.")
-                st.rerun()
+                _bildir_yenile("Silindi.")
     with st.expander("Bilgileri düzenle"):
         with st.form("duzenle"):
             c = st.columns(2)
@@ -485,8 +490,7 @@ def hayvan_karti(V: dict) -> None:
                 d.guncelle("Hayvanlar", "Küpe No", kupe, {"Ad": ad_y, "Sırt No": sirt_y, "Sınıf": sinif_y, "Amaç": amac_y, "Irk": irk_y,
                                                          "Grup": grup_y, "Doğum Tarihi": dog_y.isoformat() if dog_y else "",
                                                          "Doğum Ağırlığı": dkg_y, "Anne Küpe": anne_y, "Baba / Sperma": baba_y, "Not": not_y})
-                st.success("Kaydedildi.")
-                st.rerun()
+                _bildir_yenile("Kaydedildi.")
     with st.expander("Sürüden çıkış (satış / ölüm / kesim)" if h["Durum"] == "Sürüde" else "Sürüye geri al"):
         if h["Durum"] == "Sürüde":
             with st.form("cikis"):
@@ -496,8 +500,7 @@ def hayvan_karti(V: dict) -> None:
                 if st.form_submit_button("Çıkışı kaydet", type="primary", use_container_width=True):
                     d.guncelle("Hayvanlar", "Küpe No", kupe, {"Durum": neden.split(" ")[0], "Çıkış Tarihi": tr.isoformat(),
                                                              "Çıkış Nedeni": neden.split(" ")[0], "Çıkış Notu": nt})
-                    st.success("Hayvan sürüden çıkarıldı. Not: resmi çıkış bildirimini ayrıca yapmayı unutmayın.")
-                    st.rerun()
+                    _bildir_yenile("Hayvan sürüden çıkarıldı. Not: resmi çıkış bildirimini ayrıca yapmayı unutmayın.")
         else:
             st.write(f"Çıkış: {h['Çıkış Nedeni']} · {tr_tarih(h['Çıkış Tarihi'])} · {h['Çıkış Notu']}")
             if st.button("Sürüye geri al"):
@@ -550,8 +553,7 @@ def suru(V: dict) -> None:
                 if st.button("Grubu uygula") and sec and yg.strip():
                     for k in sec:
                         d.guncelle("Hayvanlar", "Küpe No", k, {"Grup": yg.strip()})
-                    st.success(f"{len(sec)} hayvan '{yg.strip()}' grubuna alındı.")
-                    st.rerun()
+                    _bildir_yenile(f"{len(sec)} hayvan '{yg.strip()}' grubuna alındı.")
     with sek2:
         with st.form("hayvan_ekle", clear_on_submit=True):
             c = st.columns(2)
@@ -755,8 +757,7 @@ def sut(V: dict) -> None:
                         d.degistir_hepsi("Süt", pd.concat([kalan, pd.DataFrame(yeni, columns=SEKMELER["Süt"])], ignore_index=True))
                     elif yeni:
                         d.ekle("Süt", yeni)
-                    st.success(f"{tr_tarih(tarih)} süt kaydı kaydedildi ({len(yeni)} inek).")
-                    st.rerun()
+                    _bildir_yenile(f"{tr_tarih(tarih)} süt kaydı kaydedildi ({len(yeni)} inek).")
     with s2:
         with st.form("tank", clear_on_submit=True):
             c = st.columns(2)
@@ -772,8 +773,7 @@ def sut(V: dict) -> None:
                 else:
                     d.ekle("Tank", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Litre": lt.replace(",", "."), "Fiyat (TL/lt)": fy.replace(",", "."),
                                      "SHS (bin/ml)": shs.replace(",", "."), "Not": nt, "Kullanıcı": _kim()}])
-                    st.success("Kaydedildi.")
-                    st.rerun()
+                    _bildir_yenile("Kaydedildi.")
         tk = d.oku("Tank")
         if not tk.empty:
             tk = tk.copy()
@@ -882,8 +882,7 @@ def saglik(V: dict) -> None:
             e = e[e["Ad"].astype(str).str.strip() != ""]
             e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
             d.degistir_hepsi("Aşı Programı", e[SEKMELER["Aşı Programı"]])
-            st.success("Kaydedildi.")
-            st.rerun()
+            _bildir_yenile("Kaydedildi.")
     with s4:
         st.caption(SUT_ILAC_NOTU)
         p = d.oku("İlaçlar")
@@ -895,8 +894,7 @@ def saglik(V: dict) -> None:
             e = e[e["Ad"].astype(str).str.strip() != ""]
             e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
             d.degistir_hepsi("İlaçlar", e[SEKMELER["İlaçlar"]])
-            st.success("Kaydedildi.")
-            st.rerun()
+            _bildir_yenile("Kaydedildi.")
 
 
 # =====================================================================  YEM
@@ -925,8 +923,7 @@ def yem(V: dict) -> None:
                 else:
                     d.ekle("Yem", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Yem": ad.strip(), "Tür": tur, "Miktar": mik.replace(",", "."),
                                     "Birim": bir, "Tutar": tut.replace(",", ".") if tur == "Alım" else "", "Not": nt, "Kullanıcı": _kim()}])
-                    st.success("Kaydedildi.")
-                    st.rerun()
+                    _bildir_yenile("Kaydedildi.")
         if y.empty:
             st.caption("Henüz yem kaydı yok.")
         else:
@@ -955,8 +952,7 @@ def yem(V: dict) -> None:
             e = e[(e["Grup"].astype(str).str.strip() != "") & (e["Yem"].astype(str).str.strip() != "")]
             e.insert(0, "ID", [yeni_id() for _ in range(len(e))])
             d.degistir_hepsi("Rasyon", e[SEKMELER["Rasyon"]])
-            st.success("Kaydedildi.")
-            st.rerun()
+            _bildir_yenile("Kaydedildi.")
         if not rs.empty and not y.empty:
             ya = y[y["Tür"] == "Alım"].copy()
             ya["_t"] = ya["Tarih"].map(tarih_oku)
@@ -1037,8 +1033,7 @@ def tarla(V: dict) -> None:
                     d.ekle("Tarla Masrafları", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Kalem": kalem, "Açıklama": ac.strip(),
                                                  "Miktar": mik.replace(",", "."), "Birim": bir, "Tutar": tut.replace(",", "."),
                                                  "Tedarikçi": ted.strip(), "Not": nt.strip(), "Kullanıcı": _kim()}])
-                    st.success("Masraf kaydedildi.")
-                    st.rerun()
+                    _bildir_yenile("Masraf kaydedildi.")
     with s2:
         m = d.oku("Tarla Masrafları")
         if m.empty:
@@ -1235,8 +1230,7 @@ def ayarlar_sayfasi(V: dict) -> None:
                     st.error("Sayı olmalı: " + "; ".join(bad))
                 else:
                     d.degistir_hepsi("Ayarlar", pd.DataFrame([{"Anahtar": k, "Değer": v} for k, v in yeni.items()]))
-                    st.success("Kaydedildi.")
-                    st.rerun()
+                    _bildir_yenile("Kaydedildi.")
     with sek[2]:
         u = d.oku("Kullanıcılar", taze=True)
         st.dataframe(u[["Kullanıcı", "Ad", "Rol", "Değiştirmeli"]].rename(columns={"Değiştirmeli": "İlk giriş bekliyor (1)"}), hide_index=True, use_container_width=True)

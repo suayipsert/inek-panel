@@ -44,6 +44,9 @@ def main() -> None:
         if st.button("Çıkış yap", use_container_width=True):
             ortak.cikis_yap()
     V = sayfalar.veri()
+    _m = st.session_state.pop("_bildir", None)
+    if _m:
+        st.success(_m, icon="✅")
     dict(SAYFALAR)[sec](V)
 
 

@@ -9,6 +9,8 @@ from datetime import datetime
 import pandas as pd
 
 # sekme adı -> sütunlar
+ONBELLEK_SN = 90  # okunan sekmeler bu kadar saniye hafızada tutulur; yazınca ilgili sekme hemen yenilenir
+
 SEKMELER = {
     "Hayvanlar": ["Küpe No", "Sırt No", "Ad", "Sınıf", "Amaç", "Irk", "Cinsiyet", "Doğum Tarihi",
                   "Doğum Ağırlığı", "Anne Küpe", "Baba / Sperma", "Grup", "Giriş Tarihi", "Giriş Şekli",
@@ -49,16 +51,35 @@ class _Taban:
         for s in SEKMELER:
             self._sekme_hazirla(s)
 
-    def oku(self, sekme: str, taze: bool = False) -> pd.DataFrame:
-        t = self._onbellek.get(sekme)
-        if t and not taze and time.time() - t[0] < 15:
-            return t[1].copy()
-        ham = self._oku_ham(sekme)
+    def _df_yap(self, sekme: str, ham: list[list[str]]) -> pd.DataFrame:
         cols = SEKMELER[sekme]
         satirlar = [r + [""] * (len(cols) - len(r)) for r in ham[1:] if any(str(x).strip() for x in r)]
         df = pd.DataFrame([r[: len(cols)] for r in satirlar], columns=cols, dtype=str).fillna("")
         self._onbellek[sekme] = (time.time(), df)
-        return df.copy()
+        return df
+
+    def _taze_mi(self, sekme: str) -> bool:
+        t = self._onbellek.get(sekme)
+        return bool(t) and time.time() - t[0] < ONBELLEK_SN
+
+    def _oku_coklu(self, sekmeler: list[str]) -> dict:
+        return {s: self._oku_ham(s) for s in sekmeler}
+
+    def on_yukle(self, sekmeler: list[str]) -> None:
+        """Eskimiş sekmeleri tek seferde okur (Sheets'te tek istek); olmazsa sekme sekme okunur."""
+        eski = [s for s in sekmeler if not self._taze_mi(s)]
+        if len(eski) < 2:
+            return
+        try:
+            for s, ham in self._oku_coklu(eski).items():
+                self._df_yap(s, ham)
+        except Exception:  # noqa: BLE001  — toplu okuma olmazsa normal okuma devreye girer
+            pass
+
+    def oku(self, sekme: str, taze: bool = False) -> pd.DataFrame:
+        if not taze and self._taze_mi(sekme):
+            return self._onbellek[sekme][1].copy()
+        return self._df_yap(sekme, self._oku_ham(sekme)).copy()
 
     def ekle(self, sekme: str, kayitlar: list[dict]) -> None:
         cols = SEKMELER[sekme]
@@ -143,6 +164,15 @@ class SheetsDepo(_Taban):
 
     def _oku_ham(self, s):
         return self._sayfa(s).get_all_values()
+
+    def _oku_coklu(self, sekmeler):
+        yanit = self.sh.values_batch_get([f"'{s}'" for s in sekmeler])
+        sonuc = {}
+        for s, vr in zip(sekmeler, yanit.get("valueRanges", [])):
+            sonuc[s] = vr.get("values", [])
+        if len(sonuc) != len(sekmeler):
+            raise RuntimeError("toplu okuma eksik")
+        return sonuc
 
     def _ekle_ham(self, s, satirlar):
         if satirlar:

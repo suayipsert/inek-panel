@@ -731,11 +731,12 @@ def sut(V: dict) -> None:
                 df[c_] = pd.to_numeric(df[c_], errors="coerce").fillna(0.0)
             if df["Hayvan"].str.contains("⚠").any():
                 st.warning("⚠ işaretli hayvanlar süt çekme süresinde: sütleri tanka karışmasın.")
+            st.caption("Litre olarak yazın. Sağılmayan ineğin hücresi 0,0 kalsın.")
             ed = st.data_editor(df, hide_index=True, use_container_width=True, key=f"sut_ed_{tarih}",
                                 disabled=["Küpe No", "Hayvan"],
-                                column_config={"Küpe No": None, "Sabah": st.column_config.NumberColumn("Sabah (lt)", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0),
-                                               "Öğle": st.column_config.NumberColumn("Öğle (lt)", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0),
-                                               "Akşam": st.column_config.NumberColumn("Akşam (lt)", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0)})
+                                column_config={"Küpe No": None, "Hayvan": st.column_config.TextColumn("Hayvan", width=115), "Sabah": st.column_config.NumberColumn("Sabah", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0, width=78),
+                                               "Öğle": st.column_config.NumberColumn("Öğle", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0, width=78),
+                                               "Akşam": st.column_config.NumberColumn("Akşam", min_value=0, max_value=100, step=0.1, format="%.1f", default=0.0, width=78)})
             tp = ed[["Sabah", "Öğle", "Akşam"]].fillna(0).sum().sum()
             st.markdown(f"**Toplam: {fmt(tp)} lt** · {int((ed[['Sabah', 'Öğle', 'Akşam']].fillna(0).sum(axis=1) > 0).sum())} inek")
             if st.button("Süt kaydını kaydet", type="primary", use_container_width=True):

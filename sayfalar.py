@@ -230,7 +230,7 @@ def kayit_gir(V: dict) -> None:
     secenekler = list(uygun["Küpe No"])
     with st.form(f"kg_{tur}", clear_on_submit=False):
         if tur in COKLU:
-            secili = st.multiselect("Hayvan(lar)", secenekler, format_func=lambda k: etik.get(k, k), key=f"kg_h_{tur}")
+            secili = st.multiselect("Hayvan(lar)", secenekler, format_func=lambda k: etik.get(k, k), key=f"kg_h_{tur}", placeholder="Sırt no, ad ya da küpe yazın")
         else:
             tek = st.selectbox("Hayvan", secenekler, format_func=lambda k: etik.get(k, k), index=None,
                                placeholder="Sırt no, ad ya da küpe yazın", key=f"kg_h_{tur}")
@@ -473,7 +473,7 @@ def hayvan_karti(V: dict) -> None:
             sirt_y = c[1].text_input("Sırt no", h["Sırt No"])
             sinif_y = c[0].selectbox("Sınıf", logic.SINIFLAR, index=logic.SINIFLAR.index(h["Sınıf"]) if h["Sınıf"] in logic.SINIFLAR else 0)
             amac_y = c[1].selectbox("Amaç", ["Süt", "Besi"], index=0 if h["Amaç"] != "Besi" else 1)
-            irk_y = c[0].selectbox("Irk", IRKLAR, index=IRKLAR.index(h["Irk"]) if h["Irk"] in IRKLAR else 0)
+            irk_y = c[0].selectbox("Irk", IRKLAR, index=IRKLAR.index(h["Irk"]) if h["Irk"] in IRKLAR else 0, placeholder="Seçin")
             grup_y = c[1].text_input("Grup / padok", h["Grup"])
             dt = tarih_oku(h["Doğum Tarihi"])
             dog_y = c[0].date_input("Doğum tarihi", value=dt, format="DD.MM.YYYY")
@@ -516,10 +516,10 @@ def suru(V: dict) -> None:
         else:
             c = st.columns(4)
             fd = c[0].selectbox("Durum", ["Sürüde", "Hepsi"] + [x for x in ("Satıldı", "Öldü", "Kesildi", "Ayıklandı", "Diğer")])
-            fs = c[1].multiselect("Sınıf", logic.SINIFLAR)
+            fs = c[1].multiselect("Sınıf", logic.SINIFLAR, placeholder="Seçin")
             gr = sorted({g for g in t["Grup"] if g})
-            fg = c[2].multiselect("Grup", gr)
-            fu = c[3].multiselect("Üreme", ["Boş", "Tohumlandı", "Gebe", "Gebe (kuruda)", "Kuruda"])
+            fg = c[2].multiselect("Grup", gr, placeholder="Seçin")
+            fu = c[3].multiselect("Üreme", ["Boş", "Tohumlandı", "Gebe", "Gebe (kuruda)", "Kuruda"], placeholder="Seçin")
             q = st.text_input("Ara (küpe, sırt no, ad)")
             x = t.copy()
             if fd != "Hepsi":
@@ -545,7 +545,7 @@ def suru(V: dict) -> None:
                 st.session_state["_suru_sec"] = kk
                 st.button(f"Kartını aç: {kk}", type="primary", on_click=_karta_git, args=("_suru_sec",))
             with st.expander("Toplu grup değiştir"):
-                sec = st.multiselect("Hayvanlar", list(x["Küpe No"]), format_func=lambda k: ortak.hayvan_etiketleri(V["h"]).get(k, k), key="gr_sec")
+                sec = st.multiselect("Hayvanlar", list(x["Küpe No"]), format_func=lambda k: ortak.hayvan_etiketleri(V["h"]).get(k, k), key="gr_sec", placeholder="Seçin")
                 yg = st.text_input("Yeni grup / padok adı")
                 if st.button("Grubu uygula") and sec and yg.strip():
                     for k in sec:
@@ -560,7 +560,7 @@ def suru(V: dict) -> None:
             ad = c[0].text_input("Ad")
             sinif = c[1].selectbox("Sınıf *", logic.SINIFLAR)
             amac = c[0].selectbox("Amaç", ["Süt", "Besi"])
-            irk = c[1].selectbox("Irk", IRKLAR)
+            irk = c[1].selectbox("Irk", IRKLAR, placeholder="Seçin")
             cins = c[0].selectbox("Cinsiyet", ["Dişi", "Erkek"])
             grup = c[1].text_input("Grup / padok")
             dogum = c[0].date_input("Doğum tarihi", value=None, format="DD.MM.YYYY")
@@ -832,7 +832,7 @@ def saglik(V: dict) -> None:
         else:
             o["_t"] = o["Tarih"].map(tarih_oku)
             c = st.columns(3)
-            ft = c[0].multiselect("Tür", ["Tedavi", "Aşı", "Parazit"])
+            ft = c[0].multiselect("Tür", ["Tedavi", "Aşı", "Parazit"], placeholder="Seçin")
             fa = c[1].text_input("Hayvan (küpe/sırt/ad)")
             gun = c[2].selectbox("Dönem", ["Son 30 gün", "Son 90 gün", "Son 1 yıl", "Hepsi"], index=1)
             if ft:
@@ -1049,7 +1049,7 @@ def tarla(V: dict) -> None:
         yillar = sorted({x.year for x in m["_t"] if x}, reverse=True)
         c = st.columns(3)
         yil = c[0].selectbox("Yıl", ["Hepsi"] + yillar)
-        kal = c[1].multiselect("Kalem", TARLA_KALEM)
+        kal = c[1].multiselect("Kalem", TARLA_KALEM, placeholder="Seçin")
         q = c[2].text_input("Ara (açıklama, tedarikçi)")
         x = m.copy()
         if yil != "Hepsi":

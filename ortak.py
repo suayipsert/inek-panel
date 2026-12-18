@@ -309,6 +309,7 @@ def css() -> None:
 .stApp {{ background:{BG}; color:{INK}; }}
 .block-container {{ padding-top:1.1rem; padding-bottom:5rem; max-width:1100px; }}
 h1,h2,h3 {{ font-family:Georgia,'Times New Roman',serif; color:{GREEN}; letter-spacing:.2px; }}
+[data-testid=stToolbarActions], [data-testid=stMainMenu], [data-testid=stAppDeployButton], [data-testid=stDecoration] {{ display:none !important; }}
 [data-testid=stSidebar] {{ background:{GREEN}; }}
 [data-testid=stSidebar] * {{ color:#EAF3EC !important; }}
 div.kpigrid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }}

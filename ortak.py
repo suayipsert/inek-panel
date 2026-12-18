@@ -1,0 +1,375 @@
+"""Ortak yardımcılar: bağlantı, giriş/şifre, tema, küçük arayüz parçaları."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets as _secrets
+import time
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+
+import logic
+import store
+
+# ----------------------------------------------------------------- renkler
+INK, INK_SOFT = "#23282B", "#5A6368"
+BG, CARD = "#F2F5F1", "#FFFFFF"
+GREEN, GREEN_MID, GREEN_PALE = "#1F4D3A", "#3C7A5A", "#DCEBE1"
+BLUE, BLUE_PALE = "#2A5D86", "#DCE8F2"
+AMBER, AMBER_PALE = "#A77A12", "#F6EBCB"
+RED, RED_PALE = "#A33A2D", "#F5DDD9"
+LINE, GRAY = "#D6DDD6", "#8A948F"
+
+AUTH_COOKIE = "inek_auth"
+AUTH_GUN = 30
+
+
+# ----------------------------------------------------------------- yapılandırma / bağlantı
+def ciftlik_adi() -> str:
+    try:
+        return str(st.secrets["farm"]["ad"])
+    except Exception:  # noqa: BLE001
+        return os.environ.get("INEK_AD", "Çiftlik Paneli")
+
+
+@st.cache_resource(show_spinner=False)
+def depo() -> store.SheetsDepo | store.YerelDepo:
+    yerel = os.environ.get("INEK_YEREL")
+    if yerel:
+        d = store.YerelDepo(yerel)
+    else:
+        import gspread
+        from google.oauth2.service_account import Credentials
+        scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+        cr = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
+        d = store.SheetsDepo(gspread.authorize(cr), str(st.secrets["farm"]["dosya_id"]).strip())
+    d.hazirla()
+    return d
+
+
+def bugun() -> date:
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    return datetime.now(ZoneInfo("Europe/Istanbul")).date()
+
+
+def ayarlar() -> dict:
+    return logic.ayar_sozluk(depo().oku("Ayarlar"))
+
+
+# ----------------------------------------------------------------- şifre / giriş
+def _ozet(sifre: str, tuz: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", sifre.encode("utf-8"), bytes.fromhex(tuz), 200_000).hex()
+
+
+def yeni_tuz() -> str:
+    return _secrets.token_hex(16)
+
+
+def gecici_sifre() -> str:
+    alfabe = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(_secrets.choice(alfabe) for _ in range(10))
+
+
+def _imza_anahtari() -> bytes:
+    try:
+        ham = str(st.secrets["gcp_service_account"]["private_key"])
+    except Exception:  # noqa: BLE001
+        ham = os.environ.get("INEK_IMZA", "yerel-deneme-anahtari")
+    return hashlib.sha256(b"inek-auth-v1|" + ham.encode("utf-8")).digest()
+
+
+def kullanici_bul(kullanici: str):
+    df = depo().oku("Kullanıcılar", taze=True)
+    m = df[df["Kullanıcı"].str.lower() == kullanici.strip().lower()]
+    return m.iloc[0] if len(m) else None
+
+
+def kullanicilari_tohumla() -> None:
+    """Kullanıcılar sekmesi boşsa, gizli ayarlardaki geçici şifrelerle ilk kullanıcıları oluşturur
+    (hepsi ilk girişte şifre değiştirmek zorunda)."""
+    d = depo()
+    mevcut = d.oku("Kullanıcılar")
+    try:
+        ilk = dict(st.secrets.get("ilk_kullanicilar", {}))
+        yon = [str(x).lower() for x in st.secrets["farm"].get("yoneticiler", [])]
+    except Exception:  # noqa: BLE001
+        ilk, yon = {}, []
+    if os.environ.get("INEK_YEREL") and not ilk:
+        ilk, yon = {"deneme": "Deneme-123"}, ["deneme"]
+    yeni = []
+    for k, s in ilk.items():
+        if (mevcut["Kullanıcı"].str.lower() == str(k).lower()).any():
+            continue
+        tuz = yeni_tuz()
+        yeni.append({"Kullanıcı": str(k).lower(), "Ad": str(k).capitalize(), "Tuz": tuz, "Özet": _ozet(str(s), tuz),
+                     "Değiştirmeli": "1", "Rol": "yonetici" if str(k).lower() in yon else "kullanici"})
+    if yeni:
+        d.ekle("Kullanıcılar", yeni)
+
+
+_DENEME: dict[str, list[float]] = {}
+
+
+def _kilit(kullanici: str) -> bool:
+    t = [x for x in _DENEME.get(kullanici, []) if time.time() - x < 300]
+    _DENEME[kullanici] = t
+    return len(t) >= 5
+
+
+def giris_dene(kullanici: str, sifre: str):
+    """(durum, satir): 'tamam' | 'hatali' | 'kilitli'"""
+    kullanici = kullanici.strip().lower()
+    if _kilit(kullanici):
+        return "kilitli", None
+    u = kullanici_bul(kullanici)
+    if u is None or not hmac.compare_digest(_ozet(sifre, u["Tuz"]), u["Özet"]):
+        _DENEME.setdefault(kullanici, []).append(time.time())
+        return "hatali", None
+    _DENEME.pop(kullanici, None)
+    return "tamam", u
+
+
+def sifre_degistir(kullanici: str, yeni: str) -> None:
+    tuz = yeni_tuz()
+    depo().guncelle("Kullanıcılar", "Kullanıcı", kullanici,
+                    {"Tuz": tuz, "Özet": _ozet(yeni, tuz), "Değiştirmeli": "0"})
+
+
+def sifre_sorunu(yeni: str, eski_kullanici: str) -> str:
+    if len(yeni) < 8:
+        return "Şifre en az 8 karakter olmalı."
+    if yeni.lower() == eski_kullanici.lower():
+        return "Şifre kullanıcı adıyla aynı olamaz."
+    if yeni.isdigit() or yeni.isalpha():
+        return "Şifrede hem harf hem rakam olsun."
+    return ""
+
+
+def _token_uret(u) -> str:
+    bitis = int(time.time()) + AUTH_GUN * 86400
+    yuk = base64.urlsafe_b64encode(f"{u['Kullanıcı']}|{bitis}".encode()).decode().rstrip("=")
+    imza = hmac.new(_imza_anahtari(), f"{yuk}|{u['Özet']}".encode(), hashlib.sha256).hexdigest()
+    return f"{yuk}.{imza}"
+
+
+def _token_dogrula(token: str):
+    try:
+        yuk, imza = token.split(".", 1)
+        kul, bitis = base64.urlsafe_b64decode(yuk + "=" * (-len(yuk) % 4)).decode().rsplit("|", 1)
+        if int(bitis) < time.time():
+            return None
+        u = kullanici_bul(kul)
+        if u is None or u["Değiştirmeli"] == "1":
+            return None
+        bekl = hmac.new(_imza_anahtari(), f"{yuk}|{u['Özet']}".encode(), hashlib.sha256).hexdigest()
+        return u if hmac.compare_digest(bekl, imza) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cerez_yaz(token: str, sil: bool = False) -> None:
+    js = (f'd.cookie = "{AUTH_COOKIE}=; max-age=0; path=/; SameSite=Lax; Secure";' if sil else
+          f'd.cookie = "{AUTH_COOKIE}={token}; max-age={AUTH_GUN * 86400}; path=/; SameSite=Lax; Secure";')
+    components.html("<script>try{const d=window.parent.document;" + js + "}catch(e){}</script>", height=0)
+
+
+def _oturum_ac(u) -> None:
+    st.session_state.authed = True
+    st.session_state.kullanici = u["Kullanıcı"]
+    st.session_state.ad = u["Ad"] or u["Kullanıcı"].capitalize()
+    st.session_state.rol = u["Rol"]
+    st.session_state.cikis = False
+
+
+def otomatik_giris() -> bool:
+    if st.session_state.get("cikis"):
+        return False
+    for token in (st.context.cookies.get(AUTH_COOKIE), st.query_params.get("t")):
+        if token:
+            u = _token_dogrula(token)
+            if u is not None:
+                _oturum_ac(u)
+                return True
+    return False
+
+
+def giris_kapisi() -> None:
+    """Giriş yapılmamışsa giriş / zorunlu şifre değiştirme ekranını gösterir ve durur."""
+    kullanicilari_tohumla()
+    if not st.session_state.get("authed") and not st.session_state.get("zorunlu"):
+        if otomatik_giris():
+            return
+    if st.session_state.get("zorunlu"):
+        _zorunlu_degisim_ekrani()
+        st.stop()
+    if not st.session_state.get("authed"):
+        _giris_ekrani()
+        st.stop()
+
+
+def _baslik_blok(alt: str) -> None:
+    st.markdown(
+        f"<div style='text-align:center;margin:40px 0 18px'><div style='font-size:46px'>🐄</div>"
+        f"<div style='font-family:Georgia,serif;font-size:26px;color:{GREEN};font-weight:700'>{ciftlik_adi()}</div>"
+        f"<div style='color:{INK_SOFT};font-size:13px;margin-top:4px'>{alt}</div></div>", unsafe_allow_html=True)
+
+
+def _giris_ekrani() -> None:
+    css()
+    _baslik_blok("Sürü Takip Paneli")
+    _, orta, _ = st.columns([1, 2, 1])
+    with orta, st.container(border=True):
+        with st.form("giris"):
+            kul = st.text_input("Kullanıcı adı")
+            sif = st.text_input("Şifre", type="password")
+            git = st.form_submit_button("Giriş Yap", use_container_width=True)
+    if git:
+        durum, u = giris_dene(kul, sif)
+        if durum == "kilitli":
+            st.error("Çok fazla hatalı deneme. 5 dakika sonra tekrar deneyin.")
+        elif durum == "hatali":
+            st.error("Kullanıcı adı veya şifre hatalı.")
+        elif u["Değiştirmeli"] == "1":
+            st.session_state.zorunlu = u["Kullanıcı"]
+            st.rerun()
+        else:
+            _oturum_ac(u)
+            tok = _token_uret(u)
+            st.session_state["_yaz"] = tok
+            st.rerun()
+
+
+def _zorunlu_degisim_ekrani() -> None:
+    css()
+    kul = st.session_state["zorunlu"]
+    _baslik_blok("İlk girişiniz: lütfen kendi şifrenizi belirleyin")
+    _, orta, _ = st.columns([1, 2, 1])
+    with orta, st.container(border=True):
+        st.info("Size verilen geçici şifre yalnızca ilk giriş içindir. Yeni bir şifre belirleyene kadar panel açılmaz.")
+        with st.form("zorunlu_form"):
+            y1 = st.text_input("Yeni şifre (en az 8 karakter, harf ve rakam)", type="password")
+            y2 = st.text_input("Yeni şifre (tekrar)", type="password")
+            ok = st.form_submit_button("Şifremi Kaydet ve Gir", use_container_width=True)
+    if ok:
+        u = kullanici_bul(kul)
+        sorun = sifre_sorunu(y1, kul)
+        if y1 != y2:
+            st.error("İki şifre aynı değil.")
+        elif sorun:
+            st.error(sorun)
+        elif hmac.compare_digest(_ozet(y1, u["Tuz"]), u["Özet"]):
+            st.error("Yeni şifre geçici şifreyle aynı olamaz.")
+        else:
+            sifre_degistir(kul, y1)
+            u = kullanici_bul(kul)
+            st.session_state.pop("zorunlu", None)
+            _oturum_ac(u)
+            st.session_state["_yaz"] = _token_uret(u)
+            st.rerun()
+
+
+def cikis_yap() -> None:
+    for k in ("authed", "kullanici", "ad", "rol", "zorunlu"):
+        st.session_state.pop(k, None)
+    st.session_state["cikis"] = True
+    st.session_state["_cerez_sil"] = True
+    try:
+        st.query_params.clear()
+    except Exception:  # noqa: BLE001
+        pass
+    st.rerun()
+
+
+def oturum_isaretleri() -> None:
+    """Girişten sonra çerez + adres anahtarı yazar (sayfa yenilenince tekrar şifre sorulmasın)."""
+    tok = st.session_state.pop("_yaz", None)
+    if tok:
+        _cerez_yaz(tok)
+        try:
+            st.query_params["t"] = tok
+        except Exception:  # noqa: BLE001
+            pass
+    if st.session_state.pop("_cerez_sil", False):
+        _cerez_yaz("", sil=True)
+
+
+# ----------------------------------------------------------------- tema
+def css() -> None:
+    st.markdown(f"""
+<style>
+:root {{ --green:{GREEN}; }}
+.stApp {{ background:{BG}; color:{INK}; }}
+.block-container {{ padding-top:1.1rem; padding-bottom:5rem; max-width:1100px; }}
+h1,h2,h3 {{ font-family:Georgia,'Times New Roman',serif; color:{GREEN}; letter-spacing:.2px; }}
+[data-testid=stSidebar] {{ background:{GREEN}; }}
+[data-testid=stSidebar] * {{ color:#EAF3EC !important; }}
+div.kpigrid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }}
+div.kpigrid .kpi {{ margin:0; }}
+[data-testid=stSidebar] [role=radiogroup] label {{ padding:7px 10px; border-radius:8px; }}
+[data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.10); }}
+.kart {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; margin-bottom:10px; }}
+.kpi {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:12px 14px; text-align:left; height:100%; }}
+.kpi .e {{ font-size:12px; color:{INK_SOFT}; text-transform:uppercase; letter-spacing:.6px; }}
+.kpi .d {{ font-size:28px; font-family:Georgia,serif; color:{GREEN}; line-height:1.15; margin-top:2px; }}
+.kpi .a {{ font-size:12px; color:{GRAY}; margin-top:2px; }}
+.rozet {{ display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600; }}
+.r-kirmizi {{ background:{RED_PALE}; color:{RED}; }}
+.r-sari {{ background:{AMBER_PALE}; color:{AMBER}; }}
+.r-yesil {{ background:{GREEN_PALE}; color:{GREEN}; }}
+.r-mavi {{ background:{BLUE_PALE}; color:{BLUE}; }}
+.r-gri {{ background:#E8ECE8; color:{INK_SOFT}; }}
+.uyari {{ border-left:5px solid {GRAY}; background:{CARD}; border-radius:10px; padding:9px 12px; margin:6px 0; font-size:14px; }}
+.uyari.kirmizi {{ border-color:{RED}; }} .uyari.sari {{ border-color:{AMBER}; }} .uyari.yesil {{ border-color:{GREEN_MID}; }}
+.uyari b {{ color:{INK}; }}
+.ipucu {{ color:{INK_SOFT}; font-size:13px; }}
+div[data-testid=stForm] {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px; }}
+.stButton>button, .stFormSubmitButton>button {{ border-radius:10px; font-weight:600; }}
+.stFormSubmitButton>button[kind=primary], .stButton>button[kind=primary] {{ background:{GREEN}; border-color:{GREEN}; }}
+@media (max-width: 640px) {{ .block-container {{ padding-left:.7rem; padding-right:.7rem; }} .kpi .d {{ font-size:23px; }} }}
+</style>""", unsafe_allow_html=True)
+
+
+def kpi(baslik: str, deger, alt: str = "") -> str:
+    return f"<div class='kpi'><div class='e'>{baslik}</div><div class='d'>{deger}</div><div class='a'>{alt}</div></div>"
+
+
+def kpi_satiri(ogeler: list[tuple]) -> None:
+    st.markdown("<div class='kpigrid'>" + "".join(kpi(*o) for o in ogeler) + "</div>", unsafe_allow_html=True)
+
+
+def rozet(metin: str, tur: str = "gri") -> str:
+    return f"<span class='rozet r-{tur}'>{metin}</span>"
+
+
+def fmt(x, ondalik: int = 1, bos: str = "–") -> str:
+    if x is None or (isinstance(x, float) and pd.isna(x)):
+        return bos
+    return f"{x:,.{ondalik}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def hayvan_etiketleri(hayvanlar: pd.DataFrame) -> dict[str, str]:
+    """küpe -> 'Sırt No · Ad · Küpe' (seçim kutularında gösterilir)"""
+    e = {}
+    for _, h in hayvanlar.iterrows():
+        parca = [p for p in (h["Sırt No"], h["Ad"]) if str(p).strip()]
+        e[h["Küpe No"]] = (" · ".join(parca) + " · " if parca else "") + h["Küpe No"]
+    return e
+
+
+def turkce_ceviri() -> None:
+    """Streamlit'in İngilizce birkaç metnini Türkçeye çevirir."""
+    js = ("(function(){if(window.__trc)return;window.__trc=1;var S={'Press Enter to submit form':'Kaydetmek için Enter',"
+          "'Select all':'Hepsini seç','Choose options':'Seçin','Choose an option':'Seçin','No results':'Sonuç yok','Add row':'Satır ekle','Browse files':'Dosya seç'};"
+          "function f(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){"
+          "var t=n.nodeValue.trim();if(S[t])n.nodeValue=S[t];}}"
+          "new MutationObserver(f).observe(document.body,{childList:true,subtree:true,characterData:true});f();})();")
+    components.html("<script>try{var d=window.parent.document;d.documentElement.setAttribute('lang','tr');"
+                    "if(!window.parent.__trc){var s=d.createElement('script');s.textContent=" + json.dumps(js) +
+                    ";d.head.appendChild(s);}}catch(e){}</script>", height=0)

@@ -1,0 +1,50 @@
+"""Çiftlik sürü takip paneli (süt + besi) + tarla masrafları. Her çiftlik için ayrı kurulum: gizli ayarlarda [farm] ve Google Sheets."""
+import streamlit as st
+
+import ortak
+import sayfalar
+
+st.set_page_config(page_title="Sürü Takip", page_icon="🐄", layout="wide", initial_sidebar_state="auto")
+
+SAYFALAR = [
+    ("Genel Bakış", sayfalar.genel_bakis),
+    ("Kayıt Gir", sayfalar.kayit_gir),
+    ("Hayvan Kartı", sayfalar.hayvan_karti),
+    ("Sürü", sayfalar.suru),
+    ("Üreme", sayfalar.ureme),
+    ("Süt", sayfalar.sut),
+    ("Sağlık", sayfalar.saglik),
+    ("Yem", sayfalar.yem),
+    ("Tarla Masrafları", sayfalar.tarla),
+    ("Raporlar", sayfalar.raporlar),
+    ("Ayarlar", sayfalar.ayarlar_sayfasi),
+]
+IKON = {"Genel Bakış": "🏠", "Kayıt Gir": "✍️", "Hayvan Kartı": "🐄", "Sürü": "📋", "Üreme": "🍼", "Süt": "🥛", "Sağlık": "💉",
+        "Yem": "🌾", "Tarla Masrafları": "🚜", "Raporlar": "📊", "Ayarlar": "⚙️"}
+
+
+def main() -> None:
+    try:
+        ortak.depo()
+    except Exception as exc:  # noqa: BLE001
+        ortak.css()
+        st.error("Veri tablosuna bağlanılamadı. Gizli ayarlar ve tablo paylaşımı kontrol edilmeli.")
+        st.caption(f"{type(exc).__name__}: {str(exc)[:200]}")
+        st.stop()
+    ortak.giris_kapisi()
+    ortak.css()
+    ortak.oturum_isaretleri()
+    ortak.turkce_ceviri()
+    adlar = [a for a, _ in SAYFALAR]
+    with st.sidebar:
+        st.markdown(f"### 🐄 {ortak.ciftlik_adi()}")
+        st.caption(f"Giriş: {st.session_state.get('ad', '')}")
+        sec = st.radio("Menü", adlar, format_func=lambda a: f"{IKON[a]}  {a}", key="menu", label_visibility="collapsed")
+        st.write("")
+        if st.button("Çıkış yap", use_container_width=True):
+            ortak.cikis_yap()
+    V = sayfalar.veri()
+    dict(SAYFALAR)[sec](V)
+
+
+main()

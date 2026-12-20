@@ -731,6 +731,7 @@ def ureme(V: dict) -> None:
             say = bd.groupby("Ay").size().reset_index(name="Hayvan")
             f = go.Figure(go.Bar(x=say["Ay"], y=say["Hayvan"], marker_color=ortak.GREEN_MID))
             f.update_layout(title="Aylara göre beklenen doğum", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
+            f.update_xaxes(type="category")
             st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             goster(x, ["Sırt No", "Ad", "Küpe No", "Beklenen Doğum", "Kuruya Çıkış", "Üreme"])
     with sekmeler[4]:
@@ -1015,6 +1016,7 @@ def yem(V: dict) -> None:
             ay = ya.groupby("Ay")["Tutar"].apply(lambda s: s.map(sayi).sum()).reset_index()
             f = go.Figure(go.Bar(x=ay["Ay"], y=ay["Tutar"], marker_color=ortak.GREEN_MID))
             f.update_layout(title="Aylık yem alımı (TL)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
+            f.update_xaxes(type="category")
             st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             with st.expander("Bir kaydı sil"):
                 sec = st.selectbox("Kayıt", list(y["ID"]), index=None, placeholder="Seçin",
@@ -1189,6 +1191,7 @@ def raporlar(V: dict) -> None:
         aylik = dg.groupby("Ay").size().tail(12)
         f = go.Figure(go.Bar(x=list(aylik.index), y=list(aylik.values), marker_color=ortak.BLUE))
         f.update_layout(title="Aylık doğum sayısı", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
+        f.update_xaxes(type="category")
         st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     dim = sf[sf["Sınıf"] == "İnek"]["DIM"].dropna()
     if len(dim):

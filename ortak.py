@@ -95,7 +95,7 @@ def kullanicilari_tohumla() -> None:
     """Kullanıcılar sekmesi boşsa, gizli ayarlardaki geçici şifrelerle ilk kullanıcıları oluşturur
     (hepsi ilk girişte şifre değiştirmek zorunda)."""
     d = depo()
-    d.on_yukle(["Kullanıcılar", "Hayvanlar", "Olaylar", "Süt", "Ayarlar"])
+    d.on_yukle(["Kullanıcılar"])
     mevcut = d.oku("Kullanıcılar")
     try:
         ilk = dict(st.secrets.get("ilk_kullanicilar", {}))

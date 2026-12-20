@@ -32,6 +32,7 @@ def _karta_git(anahtar: str) -> None:
 
 def veri() -> dict:
     d = ortak.depo()
+    d.on_yukle(["Hayvanlar", "Olaylar", "Süt", "Ayarlar"])
     h, o, s = d.oku("Hayvanlar"), d.oku("Olaylar"), d.oku("Süt")
     ay = ortak.ayarlar()
     b = ortak.bugun()

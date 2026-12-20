@@ -9,7 +9,7 @@ from datetime import datetime
 import pandas as pd
 
 # sekme adı -> sütunlar
-ONBELLEK_SN = 90  # okunan sekmeler bu kadar saniye hafızada tutulur; yazınca ilgili sekme hemen yenilenir
+ONBELLEK_SN = 600  # okunan sekmeler bu kadar saniye hafızada tutulur; yazınca ilgili sekme hemen yenilenir
 
 SEKMELER = {
     "Hayvanlar": ["Küpe No", "Sırt No", "Ad", "Sınıf", "Amaç", "Irk", "Cinsiyet", "Doğum Tarihi",

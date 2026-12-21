@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import boga
 import logic
 import ortak
 from logic import tarih_oku, tr_tarih, sayi
@@ -269,6 +270,20 @@ def _dogum_yavru(V: dict) -> None:
             st.markdown(f"<div class='uyari' style='border-color:{renk}'><b>{ortak_ad(r)}</b> <span class='ipucu'>({r['Küpe No']})</span>"
                         f"<span style='float:right;font-weight:700;color:{renk}'>{r['Yaş'] or '–'}</span><br>"
                         f"<span class='ipucu'>{ana}</span>{_ilerleme(gn * 100 / esik_duve, renk)}</div>", unsafe_allow_html=True)
+
+
+def _boga_karnesi(r) -> None:
+    """Son tohumlamada yazılan boğa için karne (varsa)."""
+    k = boga.bul(r.get("Boğa/Sperma", "") if hasattr(r, "get") else "")
+    if not k:
+        return
+    with st.expander(f"Babasının karnesi: {k['ad']}", expanded=True):
+        st.markdown(f"**{k['tip']}**  \n{k['ulke']}  \n<span class='ipucu'>{k['kimlik']}</span>  \n<span class='ipucu'>{k['pedigri']}</span>",
+                    unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(k["ozet"], columns=["Özellik", "Değer", "Anlamı"]), hide_index=True, use_container_width=True)
+        st.markdown("**Güçlü yanları**\n" + "\n".join(f"- {x}" for x in k["guclu"]))
+        st.markdown("**Dikkat**\n" + "\n".join(f"- {x}" for x in k["dikkat"]))
+        st.caption(f"Kaynak: {k['kaynak']}. Genetik tahmindir, garanti değildir.")
 
 
 def ortak_ad(r) -> str:
@@ -618,6 +633,7 @@ def hayvan_karti(V: dict) -> None:
     if boga_foto:
         with st.expander("Boğa pasaportu (son tohumlama)"):
             st.image(boga_foto, use_container_width=True)
+    _boga_karnesi(r)
     sc, ec = r["Süt Çekme Bitiş"], r["Et Çekme Bitiş"]
     if sc is not None and not pd.isna(sc) and sc >= b:
         st.error(f"SÜT ÇEKME SÜRESİNDE: {tr_tarih(sc)} tarihine kadar sütü tanka vermeyin.")

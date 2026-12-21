@@ -38,8 +38,13 @@ def ciftlik_adi() -> str:
         return os.environ.get("INEK_AD", "Çiftlik Paneli")
 
 
-@st.cache_resource(show_spinner=False)
 def depo() -> store.SheetsDepo | store.YerelDepo:
+    # Depo nesnesi süreç boyunca önbellekte kalır; kod güncellenince eski sınıfın nesnesi kalmasın diye store.py sürümü anahtardır.
+    return _depo_olustur(store.SURUM)
+
+
+@st.cache_resource(show_spinner=False)
+def _depo_olustur(surum: str) -> store.SheetsDepo | store.YerelDepo:
     yerel = os.environ.get("INEK_YEREL")
     if yerel:
         d = store.YerelDepo(yerel)
@@ -373,7 +378,11 @@ def turkce_ceviri() -> None:
           "'Select all':'Hepsini seç','Choose options':'Seçin','Choose an option':'Seçin','No results':'Sonuç yok','Add row':'Satır ekle','Browse files':'Dosya seç','Upload':'Dosya seç','Drag and drop file here':'Dosyayı buraya sürükleyin'};"
           "function f(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){"
           "var t=n.nodeValue.trim();if(S[t])n.nodeValue=S[t];else if(t.indexOf('MB per file')>-1)n.nodeValue=t.replace('200MB per file','En fazla 200 MB');}}"
-          "new MutationObserver(f).observe(document.body,{childList:true,subtree:true,characterData:true});f();})();")
+          "new MutationObserver(f).observe(document.body,{childList:true,subtree:true,characterData:true});f();"
+          "document.addEventListener('click',function(e){var l=e.target.closest&&e.target.closest('[data-testid=stSidebar] [role=radiogroup] label');"
+          "if(!l||!window.matchMedia('(max-width: 768px)').matches)return;"
+          "setTimeout(function(){var b=document.querySelector('[data-testid=stSidebarCollapseButton] button,[data-testid=stSidebar] button[data-testid=stBaseButton-headerNoPadding]');if(b)b.click();},350);},true);"
+          "})();")
     components.html("<script>try{var d=window.parent.document;d.documentElement.setAttribute('lang','tr');"
                     "if(!window.parent.__trc){var s=d.createElement('script');s.textContent=" + json.dumps(js) +
                     ";d.head.appendChild(s);}}catch(e){}</script>", height=0)

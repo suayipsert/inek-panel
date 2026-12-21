@@ -46,6 +46,55 @@ def _bildir_yenile(mesaj: str) -> None:
     st.rerun()
 
 
+def _duzelt(d, sekme: str, df: pd.DataFrame, alanlar: list, anahtar: str, etiket, baslik: str = "Bir kaydı düzelt / sil") -> None:
+    """Hatalı girilen kaydı düzeltme ya da silme. alanlar: [(kolon, etiket, tip, secenekler)], tip: 'tarih' | 'metin' | 'sayi' | 'sec'."""
+    if df.empty:
+        return
+    with st.expander(baslik):
+        sec = st.selectbox("Kayıt", list(df["ID"]), index=None, placeholder="Seçin", key=f"{anahtar}_dz_sec",
+                           format_func=lambda i: etiket(df[df["ID"] == i].iloc[0]))
+        if not sec:
+            return
+        r = df[df["ID"] == sec].iloc[0]
+        with st.form(f"{anahtar}_dz_form_{sec}"):
+            giris = {}
+            for kolon, et, tip, secenek in alanlar:
+                kk = f"{anahtar}_dz_{kolon}_{sec}"
+                if tip == "tarih":
+                    giris[kolon] = st.date_input(et, value=tarih_oku(r[kolon]) or ortak.bugun(), format="DD.MM.YYYY", key=kk)
+                elif tip == "sec":
+                    liste = list(secenek)
+                    if r[kolon] not in liste:
+                        liste = [r[kolon]] + liste
+                    giris[kolon] = st.selectbox(et, liste, index=liste.index(r[kolon]), key=kk)
+                else:
+                    giris[kolon] = st.text_input(et, r[kolon], key=kk)
+            c = st.columns(2)
+            kaydet = c[0].form_submit_button("Değişikliği kaydet", type="primary", use_container_width=True)
+            sil = c[1].form_submit_button("Bu kaydı sil", use_container_width=True)
+        if kaydet:
+            yeni, hata = {}, []
+            for kolon, et, tip, _ in alanlar:
+                v = giris[kolon]
+                if tip == "tarih":
+                    yeni[kolon] = v.isoformat()
+                elif tip == "sayi":
+                    v = str(v).strip().replace(",", ".")
+                    if v and sayi(v, -1) < 0:
+                        hata.append(f"{et} sayı olmalı")
+                    yeni[kolon] = v
+                else:
+                    yeni[kolon] = str(v).strip()
+            if hata:
+                st.error("; ".join(hata))
+            else:
+                d.guncelle(sekme, "ID", sec, yeni)
+                _bildir_yenile("Kayıt düzeltildi.")
+        if sil:
+            d.sil(sekme, "ID", sec)
+            _bildir_yenile("Kayıt silindi.")
+
+
 def _liste_yonet(d, sekme: str, alanlar: list, zorunlu: list, anahtar: str) -> None:
     """Telefonda rahat liste: tablo + 'Ekle' formu + silme. alanlar: (kolon, etiket, secenekler|None, ipucu)."""
     p = d.oku(sekme)
@@ -70,12 +119,9 @@ def _liste_yonet(d, sekme: str, alanlar: list, zorunlu: list, anahtar: str) -> N
                 kayit["ID"] = yeni_id()
                 d.ekle(sekme, [kayit])
                 _bildir_yenile("Eklendi.")
-    if not p.empty:
-        secim = st.selectbox("Silinecek kayıt", list(p["ID"]), index=None, placeholder="Seçin", key=f"{anahtar}_sil",
-                             format_func=lambda i: " · ".join(str(x) for x in p[p["ID"] == i].iloc[0][[c for c in p.columns if c != "ID"][:3]] if str(x).strip()))
-        if secim and st.button("Seçili kaydı sil", key=f"{anahtar}_silbtn"):
-            d.sil(sekme, "ID", secim)
-            _bildir_yenile("Silindi.")
+    sayisal = lambda k: k.endswith("(gün)") or k.startswith("Kg")
+    _duzelt(d, sekme, p, [(k, e, "sayi" if sayisal(k) else ("sec" if sec else "metin"), sec) for k, e, sec, _ in alanlar], anahtar,
+            lambda r: " · ".join(str(r[k]) for k, _, _, _ in alanlar[:3] if str(r[k]).strip()))
 
 
 def _kim() -> str:
@@ -245,6 +291,9 @@ OLAY_ETIKET = {"Tohumlama": "Tohumlama", "Gebelik Kontrolü": "Gebelik kontrolü
                "Fotoğraf": "Fotoğraf"}
 COKLU = {"Aşı", "Parazit", "Sütten Kesim", "Tartım"}
 DISI_ISTEYEN = {"Tohumlama", "Gebelik Kontrolü", "Doğum", "Kızgınlık", "Kuruya Çıkarma", "Düşük"}
+
+
+BOGA_FOTO_EK = "#boga"  # boğa pasaportu fotoğrafı, hayvanın küpe numarasına eklenerek saklanır
 
 
 def _foto_kucult(ham: bytes) -> bytes:
@@ -491,6 +540,10 @@ def hayvan_karti(V: dict) -> None:
     foto = d.foto_oku(kupe)
     if foto:
         st.image(foto, width=260)
+    boga_foto = d.foto_oku(kupe + BOGA_FOTO_EK)
+    if boga_foto:
+        with st.expander("Boğa pasaportu (son tohumlama)"):
+            st.image(boga_foto, use_container_width=True)
     sc, ec = r["Süt Çekme Bitiş"], r["Et Çekme Bitiş"]
     if sc is not None and not pd.isna(sc) and sc >= b:
         st.error(f"SÜT ÇEKME SÜRESİNDE: {tr_tarih(sc)} tarihine kadar sütü tanka vermeyin.")
@@ -551,12 +604,10 @@ def hayvan_karti(V: dict) -> None:
         g["Tarih"] = g["Tarih"].map(tr_tarih)
         g.columns = ["Tarih", "İşlem", "Detay", "Süt çekme / kg / yöntem", "Et çekme / şekil", "Not"]
         df_goster(g)
-        with st.expander("Bir kaydı sil"):
-            sec = st.selectbox("Silinecek kayıt", list(ev["ID"]), index=None, placeholder="Seçin",
-                               format_func=lambda i: f"{tr_tarih(ev[ev['ID'] == i].iloc[0]['Tarih'])} · {ev[ev['ID'] == i].iloc[0]['Tür']} · {ev[ev['ID'] == i].iloc[0]['Detay']}")
-            if sec and st.button("Seçili kaydı sil", key="ev_sil"):
-                d.sil("Olaylar", "ID", sec)
-                _bildir_yenile("Silindi.")
+        _duzelt(d, "Olaylar", ev, [("Tarih", "Tarih", "tarih", None), ("Detay", "Detay (boğa / sonuç / ilaç adı / doğum tipi)", "metin", None),
+                                   ("Değer", "Süt çekme (gün) · kg · yöntem", "metin", None), ("Değer2", "Et çekme (gün) · doğum şekli", "metin", None),
+                                   ("Not", "Not", "metin", None)], "olay",
+                lambda r: f"{tr_tarih(r['Tarih'])} · {r['Tür']} · {r['Detay']}")
     with st.expander("Bilgileri düzenle"):
         with st.form("duzenle"):
             c = st.columns(2)
@@ -743,6 +794,60 @@ def _sperma_basari(V: dict) -> pd.DataFrame:
     return p.reset_index()[["Sperma", "Tohumlama", "Gebe", "Boş", "Bekliyor", "Başarı %"]].sort_values("Tohumlama", ascending=False)
 
 
+def _tohumlama_kaydet(V: dict, p: dict, etik: dict) -> None:
+    k, tarih = p["secili"][0], p["tarih"]
+    olay_ekle(V["d"], tarih, [k], "Tohumlama", p["detay"], "", "", p["notu"])
+    if p.get("boga_foto"):
+        try:
+            V["d"].foto_yaz(k + BOGA_FOTO_EK, _foto_kucult(p["boga_foto"]))
+        except Exception as e:
+            st.warning(f"Tohumlama kaydedildi ama boğa pasaportu fotoğrafı kaydedilemedi: {e}")
+    ay = V["ay"]
+    bd = tarih + timedelta(days=logic.ayar_al(ay, "gebelik_gun"))
+    kt = bd - timedelta(days=logic.ayar_al(ay, "kuruya_once_gun"))
+    kz = tarih + timedelta(days=logic.ayar_al(ay, "tekrar_kizgin_bas"))
+    st.session_state["ur_toh_n"] = st.session_state.get("ur_toh_n", 0) + 1
+    st.session_state.pop("ur_toh_bek", None)
+    _bildir_yenile(f"{etik.get(k, k)} tohumlandı ({tr_tarih(tarih)}). Beklenen doğum {tr_tarih(bd)} · kuruya çıkarma {tr_tarih(kt)} · "
+                   f"tekrar kızgınlık takibi {tr_tarih(kz)} tarihinde başlar. Tutmazsa yeniden tohumlama girin; doğum tarihi son tohumlamadan hesaplanır.")
+
+
+def _tohumlama_formu(V: dict, di: pd.DataFrame) -> None:
+    etik = ortak.hayvan_etiketleri(V["h"])
+    n = st.session_state.get("ur_toh_n", 0)  # başarılı kayıttan sonra formu boşaltmak için anahtar değişir
+    with st.form("ur_toh", clear_on_submit=False):
+        kupe = st.selectbox("Hayvan", list(di["Küpe No"]), format_func=lambda k: etik.get(k, k), index=None,
+                            placeholder="Sırt no, ad ya da küpe yazın", key=f"ur_toh_h{n}")
+        tarih = _tarih_girdi("Tohumlama tarihi", f"ur_toh_t{n}")
+        boga = st.text_input("Boğa / sperma (kod veya ad)", key=f"ur_toh_b{n}")
+        pas = st.file_uploader("Boğa pasaportu fotoğrafı (isteğe bağlı; telefonda kamera açılır)", type=["jpg", "jpeg", "png", "webp"], key=f"ur_toh_f{n}")
+        notu = st.text_input("Not (isteğe bağlı)", key=f"ur_toh_n{n}")
+        kaydet = st.form_submit_button("Tohumlamayı kaydet", type="primary", use_container_width=True)
+    bek = st.session_state.get("ur_toh_bek")
+    if kaydet:
+        st.session_state.pop("ur_toh_bek", None)
+        p = {"tur": "Tohumlama", "secili": [kupe] if kupe else [], "tarih": tarih, "detay": boga.strip(), "deger": "", "deger2": "",
+             "notu": notu.strip(), "buzagilar": [], "ilac_ad": "", "boga_foto": pas.getvalue() if pas else None}
+        hata, uyari = _kg_dogrula(V, p, etik)
+        for u in hata:
+            st.error(u)
+        if hata:
+            return
+        if uyari:
+            st.session_state["ur_toh_bek"] = (p, uyari)
+            bek = st.session_state["ur_toh_bek"]
+        else:
+            _tohumlama_kaydet(V, p, etik)
+            return
+    if bek:
+        p, uyari = bek
+        for u in uyari:
+            st.warning(u)
+        if st.button("Uyarılara rağmen kaydet", type="primary", key="ur_toh_yine"):
+            _tohumlama_kaydet(V, p, etik)
+    st.caption("Gebelik süresi son tohumlama tarihinden hesaplanır. Tohumlama tutmazsa aynı hayvana yeni tohumlama girin; hesap yenisine göre değişir.")
+
+
 def ureme(V: dict) -> None:
     t, b = V["t"], V["b"]
     st.markdown("## Üreme")
@@ -750,7 +855,7 @@ def ureme(V: dict) -> None:
     if di.empty:
         st.info("Henüz inek/düve kaydı yok.")
         return
-    sekmeler = st.tabs(["Gebeler", "Kontrol bekleyen", "Boş olanlar", "Doğum takvimi", "Sperma / boğa başarısı"])
+    sekmeler = st.tabs(["Tohumlama ekle", "Gebeler", "Kontrol bekleyen", "Boş olanlar", "Doğum takvimi", "Sperma / boğa başarısı"])
 
     def goster(x, kolonlar):
         g = x[kolonlar].copy()
@@ -762,18 +867,20 @@ def ureme(V: dict) -> None:
         st.dataframe(g, hide_index=True, use_container_width=True)
 
     with sekmeler[0]:
+        _tohumlama_formu(V, di)
+    with sekmeler[1]:
         x = di[di["Üreme"].isin(["Gebe", "Gebe (kuruda)"])].sort_values("Beklenen Doğum")
         st.caption(f"{len(x)} gebe hayvan (beklenen doğuma göre sıralı)")
         goster(x, ["Sırt No", "Ad", "Küpe No", "Son Tohumlama", "Boğa/Sperma", "Beklenen Doğum", "Kuruya Çıkış", "Üreme"])
-    with sekmeler[1]:
+    with sekmeler[2]:
         x = di[di["Üreme"] == "Tohumlandı"].sort_values("Son Tohumlama")
         st.caption(f"{len(x)} hayvan tohumlandı, gebelik kontrolü bekliyor. İlk kontrol {logic.ayar_al(V['ay'], 'gebelik_kontrol_gun')}. günde yapılır (Ayarlar'dan değişir).")
         goster(x, ["Sırt No", "Ad", "Küpe No", "Son Tohumlama", "Boğa/Sperma", "Beklenen Doğum"])
-    with sekmeler[2]:
+    with sekmeler[3]:
         x = di[di["Üreme"] == "Boş"].sort_values("DIM", ascending=False)
         st.caption(f"{len(x)} boş hayvan")
         goster(x, ["Sırt No", "Ad", "Küpe No", "Sınıf", "Son Doğum", "DIM", "Son Kızgınlık", "Tohum Sayısı"])
-    with sekmeler[3]:
+    with sekmeler[4]:
         x = di[di["Beklenen Doğum"].notna()].sort_values("Beklenen Doğum")
         if x.empty:
             st.caption("Beklenen doğum yok.")
@@ -786,7 +893,7 @@ def ureme(V: dict) -> None:
             f.update_xaxes(type="category")
             st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
             goster(x, ["Sırt No", "Ad", "Küpe No", "Beklenen Doğum", "Kuruya Çıkış", "Üreme"])
-    with sekmeler[4]:
+    with sekmeler[5]:
         p = _sperma_basari(V)
         if p.empty:
             st.caption("Henüz tohumlama kaydı yok.")
@@ -877,6 +984,9 @@ def sut(V: dict) -> None:
             g["Tarih"] = g["Tarih"].map(tr_tarih)
             st.dataframe(g.head(60), hide_index=True, use_container_width=True)
             st.caption("Fark, tank teslimi ile ineklerin tek tek girilen sütlerinin toplamı arasındaki farktır. Büyük fark hep aynı yöndeyse kayıt eksik olabilir.")
+            _duzelt(d, "Tank", d.oku("Tank"), [("Tarih", "Tarih", "tarih", None), ("Litre", "Teslim edilen süt (lt)", "sayi", None),
+                                              ("Fiyat (TL/lt)", "Fiyat (TL/lt)", "sayi", None), ("SHS (bin/ml)", "Somatik hücre (bin/ml)", "sayi", None),
+                                              ("Not", "Not", "metin", None)], "tank", lambda r: f"{tr_tarih(r['Tarih'])} · {r['Litre']} lt")
     with s3:
         sd = V["s"].copy()
         if sd.empty:
@@ -1070,12 +1180,9 @@ def yem(V: dict) -> None:
             f.update_layout(title="Aylık yem alımı (TL)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
             f.update_xaxes(type="category")
             st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
-            with st.expander("Bir kaydı sil"):
-                sec = st.selectbox("Kayıt", list(y["ID"]), index=None, placeholder="Seçin",
-                                   format_func=lambda i: f"{tr_tarih(y[y['ID'] == i].iloc[0]['Tarih'])} · {y[y['ID'] == i].iloc[0]['Tür']} · {y[y['ID'] == i].iloc[0]['Yem']} · {y[y['ID'] == i].iloc[0]['Miktar']}")
-                if sec and st.button("Seçili kaydı sil", key="yem_sil"):
-                    d.sil("Yem", "ID", sec)
-                    st.rerun()
+            _duzelt(d, "Yem", y, [("Tarih", "Tarih", "tarih", None), ("Yem", "Yem adı", "metin", None), ("Miktar", "Miktar", "sayi", None),
+                                  ("Birim", "Birim (kg, ton, balya...)", "metin", None), ("Tutar", "Tutar (TL)", "sayi", None), ("Not", "Not", "metin", None)],
+                    "yem", lambda r: f"{tr_tarih(r['Tarih'])} · {r['Tür']} · {r['Yem']} · {r['Miktar']}")
 
 
 # =====================================================================  TARLA MASRAFLARI

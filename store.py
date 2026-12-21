@@ -12,6 +12,8 @@ import pandas as pd
 # sekme adı -> sütunlar
 ONBELLEK_SN = 600  # okunan sekmeler bu kadar saniye hafızada tutulur; yazınca ilgili sekme hemen yenilenir
 
+SURUM = str(os.path.getmtime(__file__))  # dosya her güncellendiğinde değişir
+
 FOTO_SEKME = "Fotoğraflar"
 FOTO_PARCA = 45000        # bir Sheets hücresine en çok 50.000 karakter sığar
 FOTO_PARCA_SAYISI = 4     # en çok ~135 KB'lık fotoğraf

@@ -1450,6 +1450,7 @@ AYAR_ACIKLAMA = {
     "sut_dusus_yuzde": "Süt düşüşü uyarısı (%): son 3 gün, önceki 2 haftanın bu yüzdesinin altına inerse",
     "uzun_bos_gun": "Doğumdan bu kadar gün geçtiği halde gebe değilse 'uzun süredir boş'",
     "olgun_agirlik_kg": "Olgun inek ağırlığı (kg) — 3. laktasyon ve üzeri ineklerin ortalaması; 0 = düve hatırlatması kapalı",
+    "dogum_sonrasi_kizginlik_gun": "Doğumdan bu kadar gün geçti ve kızgınlık/tohumlama girilmediyse uyar (gün)",
     "dogum_arasi_uyari_ay": "Son doğumdan bu kadar ay geçti ve hâlâ gebe değilse uyar (ay)",
     "duve_uyari_yas_ay": "Dişi buzağı / düve bu yaşa gelince tohumlama uyarısı (ay)",
     "duve_tohumlama_yuzde": "Düve, olgun ağırlığın yüzde kaçına ulaşınca tohumlamaya hazır sayılır",

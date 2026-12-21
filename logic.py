@@ -19,6 +19,8 @@ VARSAYILAN_AYAR = {
     "sut_dusus_yuzde": "85",       # son 3 gün ortalaması, önceki 14 gün ortalamasının bu yüzdesinin altına inerse uyar
     "uzun_bos_gun": "120",         # doğumdan bu kadar gün geçti ve hâlâ gebe değil
     "olgun_agirlik_kg": "0",       # çiftliğin olgun inek ağırlığı (kg); 0 = düve tohumlama hatırlatması kapalı
+    "dogum_arasi_uyari_ay": "14",  # son doğumdan bu kadar ay geçti ve hâlâ gebe değil / yeni doğum yok
+    "duve_uyari_yas_ay": "14",     # dişi buzağı / düve bu yaşa (ay) gelince tohumlama uyarısı
     "duve_tohumlama_yuzde": "55",  # düve, olgun ağırlığın bu yüzdesine ulaşınca tohumlamaya hazır
 }
 
@@ -255,6 +257,20 @@ def uyarilar(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame
             if kg >= hedef > 0:
                 ekle("Düve tohumlamaya hazır", "yesil", r,
                      f"Son tartım {kg:.0f} kg (hedef {hedef:.0f} kg = olgun ağırlığın %{ayar_al(g, 'duve_tohumlama_yuzde')}'i)", t.iloc[-1]["_t"])
+    # 14 ay kuralları (ay sayısı Ayarlar'dan değişir)
+    ay_gun = 30.4375
+    esik_dogum = round(ayar_al(g, "dogum_arasi_uyari_ay") * ay_gun)
+    for _, r in sirada[(sirada["Sınıf"] == "İnek") & (sirada["Üreme"] == "Boş")].iterrows():
+        sd = r["Son Doğum"]
+        if sd is not None and not pd.isna(sd) and (bugun - sd).days >= esik_dogum:
+            ekle("Doğumdan 14 ay geçti, gebe değil", "kirmizi", r,
+                 f"Son doğum {tr_tarih(sd)} ({(bugun - sd).days // 30} ay önce); tohumlama / veteriner kontrolü gerekli", sd)
+    esik_duve = round(ayar_al(g, "duve_uyari_yas_ay") * ay_gun)
+    for _, r in sirada[sirada["Sınıf"].isin(["Buzağı", "Düve"]) & (sirada["Cinsiyet"] == "Dişi")].iterrows():
+        gun = yas_gun(r["Doğum Tarihi"], bugun)
+        if gun is not None and gun >= esik_duve and r["Üreme"] not in ("Gebe", "Gebe (kuruda)", "Tohumlandı", "Kuruda"):
+            ekle("Dişi 14 aylık: tohumlama zamanı", "sari", r,
+                 f"{gun // 30} aylık dişi, henüz tohumlanmadı (doğum {tr_tarih(tarih_oku(r['Doğum Tarihi']))})", tarih_oku(r["Doğum Tarihi"]))
     kesilenler = set(o[o["Tür"] == "Sütten Kesim"]["Küpe No"])
     for _, r in sirada[sirada["Sınıf"] == "Buzağı"].iterrows():
         gun = yas_gun(r["Doğum Tarihi"], bugun)

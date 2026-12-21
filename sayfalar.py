@@ -174,7 +174,7 @@ def genel_bakis(V: dict) -> None:
     U = logic.uyarilar(t, V["h"], V["o"], V["s"], V["ay"], b, d.oku("Aşı Programı"))
     sut = V["s"]
     bugun_sut = (not sut.empty) and (sut["Tarih"] == b.isoformat()).any()
-    t1, t2, t3 = st.tabs(["Bugünün işleri", "Sürü durumu", "Ajanda (30 gün)"])
+    t1, t4, t2, t3 = st.tabs(["Bugünün işleri", "Doğum & yavrular", "Sürü durumu", "Ajanda (30 gün)"])
     with t1:
         if k["sagmal"] and not bugun_sut:
             st.warning("Bugünün süt kaydı henüz girilmemiş. **Süt** sayfasından girebilirsiniz.")
@@ -195,10 +195,84 @@ def genel_bakis(V: dict) -> None:
                     for u in liste:
                         st.markdown(f"<div class='uyari {u['seviye']}'><b>{u['ad'] or u['kupe']}</b> "
                                     f"<span class='ipucu'>({u['kupe']})</span><br>{u['mesaj']}</div>", unsafe_allow_html=True)
+    with t4:
+        _dogum_yavru(V)
     with t2:
         _suru_durumu(V)
     with t3:
         _ajanda(V)
+
+
+def _ilerleme(yuzde: float, renk: str) -> str:
+    yuzde = max(0.0, min(100.0, yuzde))
+    return (f"<div style='background:#e8ece6;border-radius:99px;height:8px;margin:6px 0 2px'>"
+            f"<div style='width:{yuzde:.0f}%;background:{renk};height:8px;border-radius:99px'></div></div>")
+
+
+def _dogum_yavru(V: dict) -> None:
+    """Gebeler (doğuma kalan süre), yavrular (yaş) ve düveler için özet kartlar."""
+    t, b, ay = V["t"], V["b"], V["ay"]
+    x = t[t["Durum"] == "Sürüde"]
+    gun = logic.ayar_al(ay, "gebelik_gun")
+    esik_duve = round(logic.ayar_al(ay, "duve_uyari_yas_ay") * 30.4375)
+    sk = logic.ayar_al(ay, "sutten_kesim_gun")
+    g = x[x["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı"]) & x["Beklenen Doğum"].notna()].copy()
+    g["_kalan"] = g["Beklenen Doğum"].map(lambda d: (d - b).days)
+    g = g.sort_values("_kalan")
+    bz = x[x["Sınıf"] == "Buzağı"].copy()
+    bz["_gun"] = bz["Doğum Tarihi"].map(lambda d: logic.yas_gun(d, b))
+    dv = x[(x["Sınıf"].isin(["Buzağı", "Düve"])) & (x["Cinsiyet"] == "Dişi")].copy()
+    dv["_gun"] = dv["Doğum Tarihi"].map(lambda d: logic.yas_gun(d, b))
+    dv = dv[dv["_gun"].notna() & ~dv["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı"])]
+    yakin = int((g["_kalan"] <= 30).sum()) if len(g) else 0
+    kpi_satiri([("Gebe / tohumlu", len(g), f"{yakin} tanesi 30 gün içinde doğuracak"),
+                ("Buzağı", len(bz), f"{int((bz['_gun'] >= sk).sum())} tanesi sütten kesim yaşında" if len(bz) else ""),
+                ("Dişi genç (14 ay üstü)", int((dv["_gun"] >= esik_duve).sum()), "tohumlama bekliyor"),
+                ("En yakın doğum", f"{int(g['_kalan'].iloc[0])} gün" if len(g) else "–", ortak_ad(g.iloc[0]) if len(g) else "")])
+    st.markdown("#### Doğuma kalan süre")
+    if g.empty:
+        st.caption("Gebe veya tohumlanmış hayvan yok.")
+    for _, r in g.iterrows():
+        kalan = r["_kalan"]
+        gecen = gun - kalan
+        renk = ortak.RED if kalan <= 3 else ortak.AMBER if kalan <= 14 else ortak.GREEN_MID
+        durum = "gebelik doğrulanmadı" if r["Üreme"] == "Tohumlandı" else ("kuruda" if r["Üreme"] == "Gebe (kuruda)" else "gebe")
+        kt = r["Kuruya Çıkış"]
+        kuruya = (f" · kuruya {tr_tarih(kt)} ({(kt - b).days} gün)" if isinstance(kt, date) and (kt - b).days >= 0 and r["Üreme"] != "Gebe (kuruda)" else "")
+        ana = f"{kalan} gün kaldı" if kalan >= 0 else f"{-kalan} gün geçti"
+        st.markdown(f"<div class='uyari' style='border-color:{renk}'><b>{ortak_ad(r)}</b> <span class='ipucu'>({r['Küpe No']})</span>"
+                    f"<span style='float:right;font-weight:700;color:{renk}'>{ana}</span><br>"
+                    f"<span class='ipucu'>Doğum {tr_tarih(r['Beklenen Doğum'])} · {durum} · {max(0, gecen)}. gün{kuruya}</span>"
+                    f"{_ilerleme(gecen * 100 / gun, renk)}</div>", unsafe_allow_html=True)
+    st.markdown("#### Yavrular (buzağılar)")
+    if bz.empty:
+        st.caption("Sürüde buzağı yok.")
+    else:
+        bz = bz.sort_values("_gun", ascending=False)
+        for _, r in bz.iterrows():
+            gn = r["_gun"]
+            kesim = "sütten kesim yaşı geldi" if gn is not None and gn >= sk else (f"sütten kesime {sk - gn} gün" if gn is not None else "")
+            cins = (r["Cinsiyet"] or "").strip()
+            st.markdown(f"<div class='uyari yesil'><b>{ortak_ad(r)}</b> <span class='ipucu'>({r['Küpe No']})</span>"
+                        f"<span style='float:right;font-weight:700'>{r['Yaş'] or '–'}</span><br>"
+                        f"<span class='ipucu'>{cins} · {kesim}</span></div>", unsafe_allow_html=True)
+    st.markdown("#### Dişi gençler: tohumlama yaşı")
+    if dv.empty:
+        st.caption("Tohumlanmamış dişi buzağı / düve yok.")
+    else:
+        dv = dv.sort_values("_gun", ascending=False)
+        for _, r in dv.iterrows():
+            gn = int(r["_gun"])
+            kalan = esik_duve - gn
+            renk = ortak.AMBER if kalan <= 0 else ortak.GREEN_MID
+            ana = "14 ay doldu — tohumlama zamanı" if kalan <= 0 else f"{kalan} gün sonra {logic.ayar_al(ay, 'duve_uyari_yas_ay')} ay dolar"
+            st.markdown(f"<div class='uyari' style='border-color:{renk}'><b>{ortak_ad(r)}</b> <span class='ipucu'>({r['Küpe No']})</span>"
+                        f"<span style='float:right;font-weight:700;color:{renk}'>{r['Yaş'] or '–'}</span><br>"
+                        f"<span class='ipucu'>{ana}</span>{_ilerleme(gn * 100 / esik_duve, renk)}</div>", unsafe_allow_html=True)
+
+
+def ortak_ad(r) -> str:
+    return str(r["Ad"] or r["Sırt No"] or r["Küpe No"])
 
 
 def _suru_durumu(V: dict) -> None:
@@ -1376,6 +1450,8 @@ AYAR_ACIKLAMA = {
     "sut_dusus_yuzde": "Süt düşüşü uyarısı (%): son 3 gün, önceki 2 haftanın bu yüzdesinin altına inerse",
     "uzun_bos_gun": "Doğumdan bu kadar gün geçtiği halde gebe değilse 'uzun süredir boş'",
     "olgun_agirlik_kg": "Olgun inek ağırlığı (kg) — 3. laktasyon ve üzeri ineklerin ortalaması; 0 = düve hatırlatması kapalı",
+    "dogum_arasi_uyari_ay": "Son doğumdan bu kadar ay geçti ve hâlâ gebe değilse uyar (ay)",
+    "duve_uyari_yas_ay": "Dişi buzağı / düve bu yaşa gelince tohumlama uyarısı (ay)",
     "duve_tohumlama_yuzde": "Düve, olgun ağırlığın yüzde kaçına ulaşınca tohumlamaya hazır sayılır",
 }
 

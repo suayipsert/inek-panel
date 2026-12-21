@@ -8,10 +8,10 @@ import pandas as pd
 # Ayarlanabilir varsayılanlar (Ayarlar sayfasından değiştirilebilir)
 VARSAYILAN_AYAR = {
     "gebelik_gun": "283",          # tohumlamadan doğuma (inek)
-    "kuruya_once_gun": "60",       # beklenen doğumdan kaç gün önce kuruya çıkarılır
+    "kuruya_once_gun": "70",       # beklenen doğumdan kaç gün önce kuruya çıkarılır
     "ilk_tohumlama_gun": "60",     # doğumdan sonra ilk tohumlama için beklenecek gün
     "gebelik_kontrol_gun": "32",   # tohumlamadan kaç gün sonra gebelik kontrolü
-    "tekrar_kizgin_bas": "18",
+    "tekrar_kizgin_bas": "20",     # tohumlamanın kaçıncı gününden itibaren "tekrar kızgınlık gözle" uyarısı çıkar
     "tekrar_kizgin_son": "25",
     "sutten_kesim_gun": "60",
     "dogum_uyari_gun": "14",
@@ -220,11 +220,12 @@ def uyarilar(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame
                 ekle("Doğuma yaklaşıyor", "kirmizi" if kalan <= 3 else "sari", r,
                      (f"{kalan} gün kaldı" if kalan >= 0 else f"{-kalan} gün geçti") + f" ({tr_tarih(bd)})", bd)
         kt = r["Kuruya Çıkış"]
-        if st_ == "Gebe" and kt is not None and not pd.isna(kt):
+        if st_ in ("Gebe", "Tohumlandı") and kt is not None and not pd.isna(kt):
             kalan = (kt - bugun).days
             if kalan <= ayar_al(g, "kuruya_uyari_gun"):
                 ekle("Kuruya çıkarma zamanı", "kirmizi" if kalan < 0 else "sari", r,
-                     (f"{kalan} gün kaldı" if kalan >= 0 else f"{-kalan} gün geçti") + f" ({tr_tarih(kt)})", kt)
+                     (f"{kalan} gün kaldı" if kalan >= 0 else f"{-kalan} gün geçti") + f" ({tr_tarih(kt)})"
+                     + (" — gebelik henüz doğrulanmadı" if st_ == "Tohumlandı" else ""), kt)
         if st_ == "Boş" and r["Sınıf"] == "İnek":
             sd = r["Son Doğum"]
             if sd is not None and not pd.isna(sd):

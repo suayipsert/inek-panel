@@ -1,6 +1,7 @@
 """Veri katmanı: Google Sheets (canlı) ya da yerel CSV (deneme). Tüm değerler metin olarak tutulur."""
 from __future__ import annotations
 
+import base64
 import os
 import time
 import uuid
@@ -10,6 +11,11 @@ import pandas as pd
 
 # sekme adı -> sütunlar
 ONBELLEK_SN = 600  # okunan sekmeler bu kadar saniye hafızada tutulur; yazınca ilgili sekme hemen yenilenir
+
+FOTO_SEKME = "Fotoğraflar"
+FOTO_PARCA = 45000        # bir Sheets hücresine en çok 50.000 karakter sığar
+FOTO_PARCA_SAYISI = 4     # en çok ~135 KB'lık fotoğraf
+FOTO_SUTUN = ["Küpe No", "Tarih"] + [f"Parça {i}" for i in range(1, FOTO_PARCA_SAYISI + 1)]
 
 SEKMELER = {
     "Hayvanlar": ["Küpe No", "Sırt No", "Ad", "Sınıf", "Amaç", "Irk", "Cinsiyet", "Doğum Tarihi",
@@ -40,6 +46,7 @@ def simdi() -> str:
 class _Taban:
     def __init__(self):
         self._onbellek: dict[str, tuple[float, pd.DataFrame]] = {}
+        self._foto_onbellek: dict[str, tuple[float, bytes | None]] = {}
 
     # alt sınıflar uygular
     def _oku_ham(self, sekme: str) -> list[list[str]]: raise NotImplementedError
@@ -110,6 +117,26 @@ class _Taban:
         self._hepsini_yaz(sekme, df.astype(str))
         self._onbellek.pop(sekme, None)
 
+    # ---- hayvan fotoğrafları (küçültülmüş JPEG; diğer sekmelerden ayrı tutulur, topluca okunmaz)
+    def _foto_ham_oku(self, kupe: str) -> str | None: raise NotImplementedError
+    def _foto_ham_yaz(self, kupe: str, b64: str) -> None: raise NotImplementedError
+
+    def foto_oku(self, kupe: str) -> bytes | None:
+        t = self._foto_onbellek.get(kupe)
+        if t and time.time() - t[0] < ONBELLEK_SN:
+            return t[1]
+        b64 = self._foto_ham_oku(kupe)
+        veri = base64.b64decode(b64) if b64 else None
+        self._foto_onbellek[kupe] = (time.time(), veri)
+        return veri
+
+    def foto_yaz(self, kupe: str, jpeg: bytes) -> None:
+        b64 = base64.b64encode(jpeg).decode("ascii")
+        if len(b64) > FOTO_PARCA * FOTO_PARCA_SAYISI:
+            raise ValueError("Fotoğraf çok büyük")
+        self._foto_ham_yaz(kupe, b64)
+        self._foto_onbellek.pop(kupe, None)
+
 
 class YerelDepo(_Taban):
     def __init__(self, klasor: str):
@@ -134,6 +161,19 @@ class YerelDepo(_Taban):
 
     def _hepsini_yaz(self, s, df):
         df.to_csv(self._yol(s), index=False)
+
+    def _foto_yol(self, kupe):
+        guvenli = "".join(c if c.isalnum() else "_" for c in kupe)
+        klasor = os.path.join(self.klasor, "fotograflar")
+        os.makedirs(klasor, exist_ok=True)
+        return os.path.join(klasor, guvenli + ".b64")
+
+    def _foto_ham_oku(self, kupe):
+        y = self._foto_yol(kupe)
+        return open(y).read() if os.path.exists(y) else None
+
+    def _foto_ham_yaz(self, kupe, b64):
+        open(self._foto_yol(kupe), "w").write(b64)
 
 
 class SheetsDepo(_Taban):
@@ -184,3 +224,41 @@ class SheetsDepo(_Taban):
         ws.clear()
         ws.update(range_name="A1", values=[cols] + df[cols].values.tolist(), value_input_option="RAW")
         ws.freeze(rows=1)
+
+    def _foto_sayfa(self):
+        if "_foto" not in self._ws:
+            import gspread
+            try:
+                ws = self.sh.worksheet(FOTO_SEKME)
+            except gspread.exceptions.WorksheetNotFound:
+                ws = self.sh.add_worksheet(title=FOTO_SEKME, rows=300, cols=len(FOTO_SUTUN))
+                ws.update(range_name="A1", values=[FOTO_SUTUN], value_input_option="RAW")
+                ws.freeze(rows=1)
+            self._ws["_foto"] = ws
+        return self._ws["_foto"]
+
+    def _foto_satir(self, kupe):
+        """Küpe no'nun satır numarası (yoksa None); yalnız A sütunu okunur."""
+        kupeler = self._foto_sayfa().col_values(1)
+        return kupeler.index(kupe) + 1 if kupe in kupeler[1:] else None
+
+    def _foto_ham_oku(self, kupe):
+        try:
+            satir = self._foto_satir(kupe)
+            if not satir:
+                return None
+            v = self._foto_sayfa().row_values(satir)
+            return "".join(v[2:]) or None
+        except Exception:  # noqa: BLE001  — fotoğraf okunamazsa kart yine açılsın
+            return None
+
+    def _foto_ham_yaz(self, kupe, b64):
+        ws = self._foto_sayfa()
+        parcalar = [b64[i:i + FOTO_PARCA] for i in range(0, len(b64), FOTO_PARCA)]
+        parcalar += [""] * (FOTO_PARCA_SAYISI - len(parcalar))
+        satir = [kupe, simdi()] + parcalar
+        no = self._foto_satir(kupe)
+        if no:
+            ws.update(range_name=f"A{no}", values=[satir], value_input_option="RAW")
+        else:
+            ws.append_rows([satir], value_input_option="RAW")

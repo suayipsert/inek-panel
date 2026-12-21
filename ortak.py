@@ -370,9 +370,9 @@ def hayvan_etiketleri(hayvanlar: pd.DataFrame) -> dict[str, str]:
 def turkce_ceviri() -> None:
     """Streamlit'in İngilizce birkaç metnini Türkçeye çevirir."""
     js = ("(function(){if(window.__trc)return;window.__trc=1;var S={'Press Enter to submit form':'Kaydetmek için Enter',"
-          "'Select all':'Hepsini seç','Choose options':'Seçin','Choose an option':'Seçin','No results':'Sonuç yok','Add row':'Satır ekle','Browse files':'Dosya seç'};"
+          "'Select all':'Hepsini seç','Choose options':'Seçin','Choose an option':'Seçin','No results':'Sonuç yok','Add row':'Satır ekle','Browse files':'Dosya seç','Upload':'Dosya seç','Drag and drop file here':'Dosyayı buraya sürükleyin'};"
           "function f(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){"
-          "var t=n.nodeValue.trim();if(S[t])n.nodeValue=S[t];}}"
+          "var t=n.nodeValue.trim();if(S[t])n.nodeValue=S[t];else if(t.indexOf('MB per file')>-1)n.nodeValue=t.replace('200MB per file','En fazla 200 MB');}}"
           "new MutationObserver(f).observe(document.body,{childList:true,subtree:true,characterData:true});f();})();")
     components.html("<script>try{var d=window.parent.document;d.documentElement.setAttribute('lang','tr');"
                     "if(!window.parent.__trc){var s=d.createElement('script');s.textContent=" + json.dumps(js) +

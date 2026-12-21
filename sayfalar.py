@@ -18,6 +18,7 @@ SUT_ILAC_NOTU = "Süt ve et çekme günlerini ilacın prospektüsünden/veterine
 IRKLAR = ["", "Siyah Alaca (Holstein)", "Montofon (Simental)", "Jersey", "Esmer (Brown Swiss)", "Angus", "Şarole", "Limuzin",
           "Melez", "Yerli", "Diğer"]
 GIRIS = ["Doğum", "Satın alma", "Diğer"]
+FOTO_SINIR_BYTE = 130_000  # base64 ile 4 hücreye (4 × 45.000 karakter) sığar
 CIKIS = ["Satıldı", "Öldü", "Kesildi", "Ayıklandı (reform)", "Diğer"]
 
 
@@ -224,8 +225,8 @@ def _ajanda(V: dict) -> None:
         if r["Üreme"] in ("Gebe", "Tohumlandı") and r["Beklenen Doğum"] is not None and not pd.isna(r["Beklenen Doğum"]):
             if r["Üreme"] == "Gebe":
                 sat.append((r["Beklenen Doğum"], "Doğum", ad))
-        if r["Üreme"] == "Gebe" and r["Kuruya Çıkış"] is not None and not pd.isna(r["Kuruya Çıkış"]):
-            sat.append((r["Kuruya Çıkış"], "Kuruya çıkarma", ad))
+        if r["Üreme"] in ("Gebe", "Tohumlandı") and r["Kuruya Çıkış"] is not None and not pd.isna(r["Kuruya Çıkış"]):
+            sat.append((r["Kuruya Çıkış"], "Kuruya çıkarma" + (" (gebelik doğrulanmadı)" if r["Üreme"] == "Tohumlandı" else ""), ad))
         if r["Üreme"] == "Gebe (kuruda)" and r["Beklenen Doğum"] is not None and not pd.isna(r["Beklenen Doğum"]):
             sat.append((r["Beklenen Doğum"], "Doğum", ad))
     bit = b + timedelta(days=30)
@@ -240,9 +241,53 @@ def _ajanda(V: dict) -> None:
 # =====================================================================  KAYIT GİR
 OLAY_ETIKET = {"Tohumlama": "Tohumlama", "Gebelik Kontrolü": "Gebelik kontrolü", "Doğum": "Doğum", "Kızgınlık": "Kızgınlık",
                "Kuruya Çıkarma": "Kuruya çıkarma", "Tedavi": "Tedavi", "Aşı": "Aşı", "Parazit": "Parazit (iç/dış)",
-               "Tartım": "Tartım", "Sütten Kesim": "Sütten kesim", "Düşük": "Düşük (atık)", "Not": "Not"}
+               "Tartım": "Tartım", "Sütten Kesim": "Sütten kesim", "Düşük": "Düşük (atık)", "Not": "Not",
+               "Fotoğraf": "Fotoğraf"}
 COKLU = {"Aşı", "Parazit", "Sütten Kesim", "Tartım"}
 DISI_ISTEYEN = {"Tohumlama", "Gebelik Kontrolü", "Doğum", "Kızgınlık", "Kuruya Çıkarma", "Düşük"}
+
+
+def _foto_kucult(ham: bytes) -> bytes:
+    """Telefon fotoğrafını Sheets hücrelerine sığacak kadar küçültüp JPEG yapar (dönmüşse düzeltir)."""
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(ham)))
+    im = im.convert("RGB")
+    sinir = FOTO_SINIR_BYTE
+    for kenar, kalite in [(720, 72), (640, 68), (560, 62), (480, 58), (400, 52), (320, 46), (240, 40)]:
+        k = im.copy()
+        k.thumbnail((kenar, kenar))
+        buf = io.BytesIO()
+        k.save(buf, "JPEG", quality=kalite, optimize=True)
+        if buf.tell() <= sinir:
+            return buf.getvalue()
+    raise ValueError("Fotoğraf küçültülemedi")
+
+
+def _foto_yukle(V: dict, akt: pd.DataFrame, etik: dict) -> None:
+    d = V["d"]
+    st.caption("Telefonda **Dosya seç** deyince kamera ile çekebilir ya da galeriden seçebilirsiniz. Fotoğraf küçültülür; hayvanın **Hayvan Kartı**nda görünür. Aynı hayvana yeni fotoğraf yüklenirse eskisi değişir.")
+    n = st.session_state.get("kg_foto_n", 0)   # başarılı kayıttan sonra formu boşaltmak için anahtar değişir
+    with st.form("kg_foto", clear_on_submit=False):
+        kupe = st.selectbox("Hayvan", list(akt["Küpe No"]), format_func=lambda k: etik.get(k, k), index=None,
+                            placeholder="Sırt no, ad ya da küpe yazın", key=f"kg_foto_h{n}")
+        dosya = st.file_uploader("Fotoğraf", type=["jpg", "jpeg", "png", "webp"], key=f"kg_foto_d{n}")
+        git = st.form_submit_button("Fotoğrafı kaydet", type="primary", use_container_width=True)
+    if not git:
+        return
+    if not kupe:
+        st.error("Hayvan seçmediniz.")
+        return
+    if dosya is None:
+        st.error("Fotoğraf seçmediniz.")
+        return
+    try:
+        kucuk = _foto_kucult(dosya.getvalue())
+    except Exception:  # noqa: BLE001
+        st.error("Bu dosya fotoğraf olarak açılamadı. JPG veya PNG deneyin.")
+        return
+    d.foto_yaz(kupe, kucuk)
+    st.session_state["kg_foto_n"] = n + 1
+    _bildir_yenile(f"{etik.get(kupe, kupe)} için fotoğraf kaydedildi. Hayvan Kartı'nda görünür.")
 
 
 def kayit_gir(V: dict) -> None:
@@ -255,6 +300,9 @@ def kayit_gir(V: dict) -> None:
     etik = ortak.hayvan_etiketleri(V["h"])
     tur = st.radio("Ne kaydedeceksiniz?", list(OLAY_ETIKET), format_func=lambda x: OLAY_ETIKET[x], horizontal=True,
                    key="kg_tur")
+    if tur == "Fotoğraf":
+        _foto_yukle(V, akt, etik)
+        return
     if tur in DISI_ISTEYEN:
         uygun = akt[akt["Sınıf"].isin(["İnek", "Düve"])]
     elif tur == "Sütten Kesim":
@@ -440,6 +488,9 @@ def hayvan_karti(V: dict) -> None:
     if h["Sınıf"] in ("İnek", "Düve") and h["Durum"] == "Sürüde":
         roz += " " + rozet(str(r["Üreme"]), {"Gebe": "yesil", "Gebe (kuruda)": "yesil", "Tohumlandı": "sari", "Kuruda": "mavi"}.get(r["Üreme"], "gri"))
     st.markdown(f"### {ad}  <span style='font-size:15px;color:{ortak.GRAY}'>{kupe}</span><br>{roz}", unsafe_allow_html=True)
+    foto = d.foto_oku(kupe)
+    if foto:
+        st.image(foto, width=260)
     sc, ec = r["Süt Çekme Bitiş"], r["Et Çekme Bitiş"]
     if sc is not None and not pd.isna(sc) and sc >= b:
         st.error(f"SÜT ÇEKME SÜRESİNDE: {tr_tarih(sc)} tarihine kadar sütü tanka vermeyin.")
@@ -1248,7 +1299,7 @@ def ayarlar_sayfasi(V: dict) -> None:
         return
     with sek[1]:
         st.caption("Bu değerler genel kabul gören varsayılanlardır; veterinerinizin önerisine göre değiştirebilirsiniz.")
-        st.caption("Dayanak (üniversite yayın birimleri ve MSD Veteriner El Kitabı): gebelik 279–283 gün; ilk tohumlama bekleme süresi 60 gün (düvede 80–90); kızgınlık döngüsü 18–24 gün; kuru dönem 60 gün; düve olgun ağırlığın yaklaşık %55'inde tohumlanır (çoğunlukla 13–15 ay).")
+        st.caption("Dayanak (üniversite yayın birimleri ve MSD Veteriner El Kitabı): gebelik 279–283 gün; ilk tohumlama bekleme süresi 60 gün (düvede 80–90); kızgınlık döngüsü 18–24 gün (bu panelde tekrar kızgınlık uyarısı tohumlamanın 20. gününden başlar); kuru dönem genelde 60 gün (bu panelde çiftlik sahibinin isteğiyle 70 gün); düve olgun ağırlığın yaklaşık %55'inde tohumlanır (çoğunlukla 13–15 ay).")
         yeni = {}
         with st.form("ayarlar"):
             c = st.columns(2)

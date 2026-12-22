@@ -24,6 +24,7 @@ GREEN, GREEN_MID, GREEN_PALE = "#1F4D3A", "#3C7A5A", "#DCEBE1"
 BLUE, BLUE_PALE = "#2A5D86", "#DCE8F2"
 AMBER, AMBER_PALE = "#A77A12", "#F6EBCB"
 RED, RED_PALE = "#A33A2D", "#F5DDD9"
+GOLD = "#B9964A"
 LINE, GRAY = "#D6DDD6", "#8A948F"
 
 AUTH_COOKIE = "inek_auth"
@@ -353,8 +354,42 @@ h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:
 [data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.08); }}
 [data-testid=stSidebar] [role=radiogroup] label:has(input:checked) {{ background:rgba(255,255,255,.18); font-weight:700; }}
 .serit {{ background:{GREEN}; border-radius:18px; padding:18px 20px; margin-bottom:12px; }}
-.serit .ad {{ color:#fff; font-size:26px; font-weight:700; line-height:1.2; }}
+.serit .ad {{ color:#fff; font-family:Georgia,serif; font-size:27px; font-weight:700; line-height:1.2; }}
 .serit .gun {{ color:#C9DDD0; font-size:14px; margin-top:4px; font-variant-numeric:tabular-nums; }}
+.bant {{ background:{CARD}; border:1px solid {GOLD}; border-left:5px solid {GOLD}; border-radius:12px; padding:14px 18px; margin-bottom:6px; font-size:15px; line-height:1.5; color:{INK_SOFT}; }}
+.bant.kirmizi {{ border-color:{RED}; }} .bant.iyi {{ border-color:{GREEN_MID}; }}
+.bant-b {{ font-size:18px; font-weight:700; color:#7A5708; margin-bottom:8px; }} .bant.kirmizi .bant-b {{ color:{RED}; }} .bant.iyi .bant-b {{ color:{GREEN}; margin-bottom:2px; }}
+.bant b {{ color:{INK}; }} .bant-s {{ margin-bottom:10px; overflow-wrap:anywhere; }}
+.etk {{ display:inline-block; background:#8A6A1F; color:#fff; font-size:12px; font-weight:700; letter-spacing:.5px; border-radius:5px; padding:2px 8px; margin-right:4px; }} .etk.acil {{ background:{RED}; }}
+.gb-baslik {{ display:flex; justify-content:space-between; align-items:baseline; margin-top:8px; }} .gb-baslik h2, .gb-baslik h2 * {{ font-family:Georgia,serif !important; font-size:28px !important; color:{GREEN} !important; }} .gb-baslik h2 {{ padding:0 !important; }} .gb-baslik > span {{ color:{INK_SOFT}; font-size:15px; white-space:nowrap; }}
+.sayaclar {{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }}
+.sayac {{ border-radius:18px; padding:22px 24px 18px; box-shadow:0 8px 24px rgba(26,61,45,.18); }} .sayac, .sayac * {{ color:#fff !important; }}
+.sayac.altin {{ background:linear-gradient(135deg,#7A5C16 0%,#A78337 100%); }} .sayac.yesil {{ background:linear-gradient(135deg,{GREEN} 0%,{GREEN_MID} 100%); }}
+.sayac-r {{ display:inline-block; font-size:12px; font-weight:700; letter-spacing:1.3px; padding:4px 12px; border-radius:99px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.35); }}
+.sayac-g {{ font-family:Georgia,serif; font-size:60px; font-weight:700; line-height:1.1; margin-top:10px; }} .sayac-g small {{ font-size:19px; font-weight:400; margin-left:8px; }}
+.sayac-a {{ font-size:15px; margin-top:4px; }} .sayac-k {{ font-size:13px; margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.28); }}
+.yk {{ background:{CARD}; border:1px solid {LINE}; border-left:5px solid {GREEN}; border-radius:12px; padding:14px 18px 6px; margin-top:14px; }}
+.yk h4, .gr h4 {{ font-family:Georgia,serif; font-size:18px !important; margin:0 0 8px !important; padding:0 !important; }}
+.yk-s {{ display:flex; align-items:center; gap:14px; padding:10px 0; border-top:1px solid {LINE}; font-size:15px; line-height:1.4; }}
+.yk-g {{ min-width:72px; text-align:center; font-weight:700; color:#fff !important; background:{GREEN}; border-radius:99px; padding:5px 10px; white-space:nowrap; }} .yk-g.gec {{ background:{RED}; }}
+.kutular {{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-top:14px; }}
+.kutu {{ background:{CARD}; border:1px solid {LINE}; border-top:4px solid {GREEN}; border-radius:12px; padding:16px 8px 14px; text-align:center; box-shadow:0 2px 10px rgba(26,61,45,.06); }}
+.kutu-d {{ font-family:Georgia,serif; font-size:32px; font-weight:700; line-height:1.15; white-space:nowrap; }} .kutu-e {{ font-size:13px; color:{INK_SOFT}; margin-top:4px; line-height:1.3; }}
+.grafikler {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:14px; }}
+.gr {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:16px 18px; }}
+.halka {{ width:150px; height:150px; border-radius:50%; margin:6px auto 14px; position:relative; box-shadow:0 4px 14px rgba(35,57,43,.14); }}
+.halka > div {{ position:absolute; inset:16px; background:{CARD}; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; }}
+.halka b {{ font-family:Georgia,serif; font-size:28px; line-height:1.1; }} .halka span {{ font-size:12px; color:{INK_SOFT}; }}
+.gr-s {{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid {LINE}; font-size:15px; }} .gr-s:last-child {{ border-bottom:0; }}
+.gr-s i {{ width:12px; height:12px; border-radius:50%; flex:none; }} .gr-s span {{ margin-left:auto; color:{INK_SOFT}; white-space:nowrap; }} .gr-s b {{ min-width:46px; text-align:right; }}
+.buyuk {{ text-align:center; font-family:Georgia,serif; font-size:40px; font-weight:700; color:{GREEN}; line-height:1.1; }} .buyuk span {{ display:block; font:400 13px 'Source Sans',sans-serif; color:{INK_SOFT}; }}
+.cubuklar {{ display:flex; align-items:flex-end; gap:4px; margin-top:14px; }} .cubuklar > div {{ flex:1; min-width:0; text-align:center; }}
+.cubuklar b {{ font-size:13px; display:block; min-height:18px; }} .cubuklar i {{ display:block; max-width:26px; margin:2px auto; border-radius:6px 6px 3px 3px; background:linear-gradient(180deg,{GOLD},{GREEN}); }} .cubuklar span {{ font-size:11px; color:{INK_SOFT}; }}
+.orta {{ text-align:center; margin-top:6px; }} .hap {{ display:inline-block; background:{GREEN_PALE}; color:{GREEN}; font-weight:700; font-size:14px; border-radius:99px; padding:5px 14px; }}
+.de {{ margin-top:16px; }} .de > div {{ display:flex; justify-content:space-between; font-size:14px; }} .de p {{ display:flex; height:14px; border-radius:99px; overflow:hidden; margin:6px 0 0; }} .de i {{ display:block; height:100%; }}
+@media (max-width: 900px) {{ .grafikler {{ grid-template-columns:1fr; }} .kutular {{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }} }}
+@media (max-width: 640px) {{ .sayaclar {{ grid-template-columns:1fr; }} }}
+@media (max-width: 768px) {{ input, textarea, select {{ font-size:16px !important; }} }}
 div.kpigrid {{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:8px; }}
 .kpi {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; }}
 .kpi .e {{ font-size:13px; color:{INK_SOFT}; line-height:1.3; }}

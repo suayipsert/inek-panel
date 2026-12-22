@@ -23,6 +23,7 @@ IRKLAR = ["", "Siyah Alaca (Holstein)", "Montofon (Simental)", "Jersey", "Esmer 
           "Melez", "Yerli", "Diğer"]
 GIRIS = ["Doğum", "Satın alma", "Diğer"]
 FOTO_SINIR_BYTE = 130_000  # base64 ile 4 hücreye (4 × 45.000 karakter) sığar
+AY_KISA = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 CIKIS = ["Satıldı", "Öldü", "Kesildi", "Ayıklandı (reform)", "Diğer"]
 
 
@@ -186,22 +187,21 @@ def _tarih_girdi(etiket: str, anahtar: str, varsayilan=None, **kw):
 def genel_bakis(V: dict) -> None:
     d, t, b = V["d"], V["t"], V["b"]
     k = logic.gostergeler(t, V["o"], V["h"], V["s"], b)
-    ortak.ust_serit(ortak.ciftlik_adi(), tr_tarih(b))
+    ortak.ust_serit(ortak.ciftlik_adi(), "Süt sığırcılığı · Sürü takip paneli")
     if k["toplam"] == 0:
         st.info("Henüz hayvan kaydı yok. **Sürü** sayfasından hayvanları ekleyerek başlayın.")
         return
-    kpi_satiri([("Toplam hayvan", k["toplam"], f"{k['inek']} inek · {k['duve']} düve · {k['buzagi']} buzağı"),
-                ("Sağmal / Kuru", f"{k['sagmal']} / {k['kuru']}", f"{k['boga']} boğa · {k['besi']} besi"),
-                ("Gebe inek", k["gebe"], f"%{fmt(k['gebe_orani'], 0)} inekler içinde" if k["gebe_orani"] is not None else ""),
-                ("Günlük süt (7 gün ort.)", f"{fmt(k['gunluk_sut'], 0)} lt", f"inek başı {fmt(k['inek_basi_sut'])} lt")])
-    st.write("")
+    U = logic.uyarilar(t, V["h"], V["o"], V["s"], V["ay"], b, d.oku("Aşı Programı"))
+    sut = V["s"]
+    bugun_sut = (not sut.empty) and (sut["Tarih"] == b.isoformat()).any()
+    st.markdown(_is_bandi_html(U), unsafe_allow_html=True)
+    st.markdown(f"<div class='gb-baslik'><h2>Genel Bakış</h2><span>{tr_tarih(b)}</span></div>", unsafe_allow_html=True)
     etik = ortak.hayvan_etiketleri(V["h"])
     st.selectbox("Hayvan ara", list(t["Küpe No"]), format_func=lambda kk: etik.get(kk, kk), index=None,
                  placeholder="🔍 Küpe no, sırt no veya ad yazın", key="ana_ara", label_visibility="collapsed",
                  on_change=_karta_git, args=("ana_ara",))
-    U = logic.uyarilar(t, V["h"], V["o"], V["s"], V["ay"], b, d.oku("Aşı Programı"))
-    sut = V["s"]
-    bugun_sut = (not sut.empty) and (sut["Tarih"] == b.isoformat()).any()
+    st.markdown(_ozet_html(V, k), unsafe_allow_html=True)
+    st.markdown("#### Ayrıntılar")
     t1, t4, t2, t3 = st.tabs(["Bugünün işleri", "Doğum & yavrular", "Sürü durumu", "Ajanda (30 gün)"])
     with t1:
         if k["sagmal"] and not bugun_sut:
@@ -229,6 +229,116 @@ def genel_bakis(V: dict) -> None:
         _suru_durumu(V)
     with t3:
         _ajanda(V)
+
+
+def _is_bandi_html(U: list[dict]) -> str:
+    """Sayfanın başındaki bant: acil ve sıradaki işler, hayvan adlarıyla."""
+    if not U:
+        return "<div class='bant iyi'><div class='bant-b'>Bekleyen iş yok</div><div class='ipucu'>Acil ya da yaklaşan bir iş görünmüyor.</div></div>"
+    grup: dict[tuple, list[str]] = {}
+    for u in U:
+        grup.setdefault((0 if u["seviye"] == "kirmizi" else 1, u["kategori"]), []).append(str(u["ad"] or u["kupe"]))
+    sira = sorted(grup.items(), key=lambda kv: (kv[0][0], -len(kv[1])))
+    acil = len({a for (s_, _), l in grup.items() if s_ == 0 for a in l})
+    sat = ""
+    for (s_, kat), adlar in sira[:5]:
+        ilk = ", ".join(html.escape(a) for a in adlar[:6]) + (f" +{len(adlar) - 6}" if len(adlar) > 6 else "")
+        sat += (f"<div class='bant-s'><span class='etk {'acil' if s_ == 0 else ''}'>{'ACİL' if s_ == 0 else 'SIRADA'}</span> <b>{html.escape(kat)}</b>"
+                f"<div>{len(adlar)} hayvan: <b>{ilk}</b></div></div>")
+    if len(sira) > 5:
+        sat += f"<div class='ipucu'>ve {len(sira) - 5} başlık daha</div>"
+    bas = f"{acil} hayvanda acil iş var" if acil else f"{len({a for l in grup.values() for a in l})} hayvan için sırada iş var"
+    return (f"<div class='bant{' kirmizi' if acil else ''}'><div class='bant-b'>{bas}</div>{sat}"
+            "<div class='ipucu'>Ne yapılacağı: aşağıda <b>Ayrıntılar › Bugünün işleri</b>.</div></div>")
+
+
+def _sayac_html(tur: str, etiket: str, satir, tarih_kol: str, b: date, alt: str, kim: str) -> str:
+    """Büyük geri sayım kartı. satir: en yakın hayvanın tablo satırı ya da None."""
+    if satir is None:
+        return f"<div class='sayac {tur}'><span class='sayac-r'>{etiket}</span><div class='sayac-g'>–</div><div class='sayac-a'>Gebe ya da tohumlu hayvan yok</div></div>"
+    gun = (satir[tarih_kol] - b).days
+    ana = f"{gun}<small>gün</small>" if gun > 0 else "BUGÜN" if gun == 0 else f"{-gun}<small>gün geçti</small>"
+    return (f"<div class='sayac {tur}'><span class='sayac-r'>{etiket}</span><div class='sayac-g'>{ana}</div>"
+            f"<div class='sayac-a'>{html.escape(ortak_ad(satir))} · {alt}: <b>{tr_tarih(satir[tarih_kol])}</b></div><div class='sayac-k'>{kim}</div></div>")
+
+
+def _halka(dilimler: list[tuple], orta: str, alt: str) -> str:
+    """CSS halka grafik. dilimler: (sayı, renk)."""
+    top = sum(n for n, _ in dilimler) or 1
+    p, bas = [], 0.0
+    for n, renk in dilimler:
+        son = bas + 100.0 * n / top
+        p.append(f"{renk} {bas:.2f}% {son:.2f}%")
+        bas = son
+    return (f"<div class='halka' style='background:conic-gradient({', '.join(p)})'><div><b>{orta}</b><span>{alt}</span></div></div>")
+
+
+def _ozet_html(V: dict, k: dict) -> str:
+    """Sayaçlar, yaklaşanlar listesi, sayı kutuları ve grafikler."""
+    t, b = V["t"], V["b"]
+    x = t[t["Durum"] == "Sürüde"]
+    var = lambda v: v is not None and not pd.isna(v)
+    g = x[x["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı"]) & x["Beklenen Doğum"].map(var)]
+    kesin = g[g["Üreme"] != "Tohumlandı"]
+    dog = (kesin if len(kesin) else g).sort_values("Beklenen Doğum")
+    kur = g[(g["Üreme"] != "Gebe (kuruda)") & g["Kuruya Çıkış"].map(var)]
+    kur_k = kur[kur["Üreme"] == "Gebe"]
+    kur = (kur_k if len(kur_k) else kur).sort_values("Kuruya Çıkış")
+    bekleyen = len(g) - len(kesin)
+    not_ = "" if len(kesin) else " · gebelik henüz doğrulanmadı"
+    h = "<div class='sayaclar'>" + _sayac_html(
+        "altin", "DOĞUMA KALAN", dog.iloc[0] if len(dog) else None, "Beklenen Doğum", b, "beklenen doğum",
+        f"{len(kesin)} gebe · {bekleyen} tohumlu, kontrol bekliyor{not_}") + _sayac_html(
+        "yesil", "KURUYA ÇIKARMAYA KALAN", kur.iloc[0] if len(kur) else None, "Kuruya Çıkış", b, "kuruya çıkış",
+        f"Doğumdan {logic.ayar_al(V['ay'], 'kuruya_once_gun')} gün önce{not_ if not len(kur_k) else ''}") + "</div>"
+    # yaklaşanlar
+    olay = [((r["Beklenen Doğum"] - b).days, r, "doğum", r["Beklenen Doğum"]) for _, r in g.iterrows()]
+    olay += [((r["Kuruya Çıkış"] - b).days, r, "kuruya çıkarma", r["Kuruya Çıkış"]) for _, r in g.iterrows()
+             if r["Üreme"] != "Gebe (kuruda)" and var(r["Kuruya Çıkış"])]
+    olay = sorted((o for o in olay if o[0] <= 90), key=lambda o: o[0])[:6]
+    if olay:
+        sat = "".join(
+            f"<div class='yk-s'><span class='yk-g{' gec' if n < 0 else ''}'>{abs(n)} gün</span><div><b>{html.escape(ortak_ad(r))}</b> için {ne} "
+            f"{'<b>' + str(n) + ' gün kaldı</b>' if n > 0 else '<b>bugün</b>' if n == 0 else '<b>' + str(-n) + ' gün geçti</b>'}"
+            f"<div class='ipucu'>{tr_tarih(ta)}{' · gebelik doğrulanmadı' if r['Üreme'] == 'Tohumlandı' else ''}</div></div></div>" for n, r, ne, ta in olay)
+        h += f"<div class='yk'><h4>Yaklaşan doğum ve kuruya çıkarma</h4>{sat}</div>"
+    # sayı kutuları
+    dogt = [d_ for d_ in x["Doğum Tarihi"].map(tarih_oku) if d_]
+    bu_ay = sum(1 for d_ in dogt if (d_.year, d_.month) == (b.year, b.month))
+    G, M, A, R = ortak.GREEN, ortak.GREEN_MID, ortak.GOLD, ortak.RED
+    kutu = [(k["toplam"], "Toplam sürü", G), (k["inek"], "İnek", G), (k["duve"], "Düve", A), (k["buzagi"], "Buzağı", M),
+            (k["sagmal"], "Sağmal", M), (k["kuru"], "Kuruda", A), (k["gebe"], "Gebe inek", A), (bu_ay, "Bu ay doğan buzağı", G),
+            (f"{fmt(k['gunluk_sut'], 0)} lt" if k["gunluk_sut"] else "–", "Günlük süt (7 gün ort.)", M), (k["boga"] + k["besi"], "Boğa ve besi", ortak.BLUE)]
+    h += "<div class='kutular'>" + "".join(f"<div class='kutu' style='border-top-color:{c}'><div class='kutu-d' style='color:{c}'>{v}</div><div class='kutu-e'>{e}</div></div>" for v, e, c in kutu) + "</div>"
+    # grafikler
+    renk = {"İnek": G, "Düve": A, "Buzağı": M, "Boğa": R, "Dana / Tosun (besi)": ortak.BLUE}
+    say = [(sn, int((x["Sınıf"] == sn).sum())) for sn in renk]
+    say = [q for q in say if q[1]]
+    h += "<div class='grafikler'><div class='gr'><h4>Sürü dağılımı</h4>" + _halka([(n, renk[s_]) for s_, n in say], str(len(x)), "hayvan")
+    h += "".join(f"<div class='gr-s'><i style='background:{renk[s_]}'></i>{s_}<span>{n} adet</span><b>%{fmt(100 * n / len(x), 0)}</b></div>" for s_, n in say) + "</div>"
+    yil = [d_ for d_ in dogt if d_.year == b.year]
+    h += f"<div class='gr'><h4>Doğan buzağı — {b.year}</h4>"
+    if yil:
+        ay_say = {m: sum(1 for d_ in yil if d_.month == m) for m in range(1, b.month + 1)}
+        enb = max(ay_say.values())
+        h += (f"<div class='buyuk'>{len(yil)}<span>{b.year} yılında doğan, sürüde</span></div><div class='cubuklar'>" + "".join(
+            f"<div><b>{n or ''}</b><i style='height:{max(3, 96 * n / enb):.0f}px'></i><span>{AY_KISA[m - 1]}</span></div>" for m, n in ay_say.items()) + "</div>")
+    else:
+        h += "<div class='ipucu'>Bu yıl doğum tarihi girilmiş buzağı yok.</div>"
+    h += "</div><div class='gr'><h4>Gebelik durumu</h4>"
+    if k["inek"]:
+        oran = round(k["gebe_orani"] or 0)
+        h += _halka([(oran, A), (100 - oran, "#E4E8E2")], f"%{oran}", "gebe inek")
+        if k["tohum_gebelik"] is not None:
+            h += f"<div class='orta'><span class='hap'>Gebelik başına {fmt(k['tohum_gebelik'], 1)} tohumlama</span></div>"
+        h += f"<div class='orta ipucu'>{k['inek']} inekten {k['gebe']} tanesi gebe</div>"
+    else:
+        h += "<div class='ipucu'>Sürüde inek yok.</div>"
+    di, er = int((x["Cinsiyet"] == "Dişi").sum()), int((x["Cinsiyet"] == "Erkek").sum())
+    if di + er:
+        h += (f"<div class='de'><div><b style='color:{G}'>Dişi {di} (%{fmt(100 * di / (di + er), 0)})</b><b style='color:#8A6A1F'>Erkek {er} (%{fmt(100 * er / (di + er), 0)})</b></div>"
+              f"<p><i style='width:{100 * di / (di + er):.1f}%;background:{G}'></i><i style='width:{100 * er / (di + er):.1f}%;background:{A}'></i></p></div>")
+    return h + "</div></div>"
 
 
 def _ilerleme(yuzde: float, renk: str) -> str:

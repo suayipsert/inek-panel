@@ -336,7 +336,12 @@ h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:
 [data-testid=stSidebar] button:hover {{ background:rgba(255,255,255,.22) !important; }}
 [data-testid=stSidebar] [role=radiogroup] {{ gap:2px; width:100%; }}
 [data-testid=stSidebar] [role=radiogroup] label {{ padding:10px 12px; border-radius:10px; width:100%; min-height:44px; align-items:center; }}
-[data-testid=stSidebar] [role=radiogroup] label > div:first-of-type:not(:last-of-type) {{ display:none; }}
+[data-testid=stSidebar] [role=radiogroup] label > div > div:first-child:not(:last-child) {{ display:none; }}
+[data-testid=stSidebarCollapseButton] {{ visibility:visible !important; }}
+[data-testid=stSidebarCollapseButton] button {{ width:auto !important; height:42px !important; padding:0 14px !important; border-radius:12px !important; }}
+[data-testid=stSidebarCollapseButton] button > * {{ display:none !important; }}
+[data-testid=stSidebarCollapseButton] button::after {{ content:"✕  Kapat"; color:#fff; font-size:15px; font-weight:700; }}
+[data-testid=InputInstructions] {{ display:none; }}
 [data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.08); }}
 [data-testid=stSidebar] [role=radiogroup] label:has(input:checked) {{ background:rgba(255,255,255,.18); font-weight:700; }}
 .serit {{ background:{GREEN}; border-radius:18px; padding:18px 20px; margin-bottom:12px; }}
@@ -426,7 +431,13 @@ def turkce_ceviri() -> None:
           "function f(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){"
           "var t=n.nodeValue.trim();if(S[t])n.nodeValue=S[t];else if(t.indexOf('MB per file')>-1)n.nodeValue=t.replace('200MB per file','En fazla 200 MB');}}"
           "new MutationObserver(f).observe(document.body,{childList:true,subtree:true,characterData:true});f();"
-          "document.addEventListener('click',function(e){var l=e.target.closest&&e.target.closest('[data-testid=stSidebar] [role=radiogroup] label');"
+          "var KB='[data-testid=stSidebarCollapseButton] button,[data-testid=stSidebar] button[data-testid=stBaseButton-headerNoPadding]',tik=0,var_=0;"
+          # telefonda girişten sonra menü kendiliğinden açılıp sayfayı örtmesin (kullanıcı kendisi açtıysa dokunma)
+          "function m(){var s=document.querySelector('[data-testid=stSidebar]');if(!s){var_=0;return;}if(var_)return;var_=1;"
+          "if(window.matchMedia('(max-width: 768px)').matches&&Date.now()-tik>2500)setTimeout(function(){var b=document.querySelector(KB);"
+          "if(b&&Date.now()-tik>2500&&s.getBoundingClientRect().left>-20)b.click();},200);}"
+          "new MutationObserver(m).observe(document.body,{childList:true,subtree:true});m();"
+          "document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-testid=stExpandSidebarButton]'))tik=Date.now();var l=e.target.closest&&e.target.closest('[data-testid=stSidebar] [role=radiogroup] label');"
           "if(!l||!window.matchMedia('(max-width: 768px)').matches)return;"
           "setTimeout(function(){var b=document.querySelector('[data-testid=stSidebarCollapseButton] button,[data-testid=stSidebar] button[data-testid=stBaseButton-headerNoPadding]');if(b)b.click();},350);},true);"
           "})();"

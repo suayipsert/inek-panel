@@ -432,7 +432,7 @@ def turkce_ceviri() -> None:
           "})();"
           # Streamlit barındırma simgeleri (kırmızı taç, 'Created by') uygulamanın dışındaki çerçevede durur
           "try{var h=window.parent.document;if(window.parent!==window&&!h.getElementById('trc-gizle')){var c=h.createElement('style');c.id='trc-gizle';"
-          "c.textContent='[class*=_viewerBadge_],[class*=_profileContainer_],[class*=_profilePreview_],:has(> [class*=_profileContainer_]){display:none !important}';"
+          "c.textContent='[class*=_viewerBadge_],[class*=_profileContainer_]{display:none !important}';"
           "h.head.appendChild(c);}}catch(e){}")
     components.html("<script>try{var d=window.parent.document;d.documentElement.setAttribute('lang','tr');"
                     "if(!window.parent.__trc){var s=d.createElement('script');s.textContent=" + json.dumps(js) +

@@ -678,7 +678,11 @@ def hayvan_karti(V: dict) -> None:
     etik = ortak.hayvan_etiketleri(V["h"])
     liste = list(t["Küpe No"])
     on = st.session_state.pop("kart_git", None)
-    kupe = st.selectbox("Hayvan seç", liste, format_func=lambda k: etik.get(k, k), index=liste.index(on) if on in liste else None,
+    if on in liste:
+        st.session_state["kart_sec"] = on
+    elif st.session_state.get("kart_sec") not in liste:
+        st.session_state.pop("kart_sec", None)
+    kupe = st.selectbox("Hayvan seç", liste, format_func=lambda k: etik.get(k, k), index=None,
                         placeholder="Sırt no, ad ya da küpe yazın", key="kart_sec")
     if not kupe:
         return
@@ -760,9 +764,12 @@ def hayvan_karti(V: dict) -> None:
                                    ("Değer", "Süt çekme (gün) · kg · yöntem", "metin", None), ("Değer2", "Et çekme (gün) · doğum şekli", "metin", None),
                                    ("Not", "Not", "metin", None)], "olay",
                 lambda r: f"{tr_tarih(r['Tarih'])} · {r['Tür']} · {r['Detay']}")
-    with st.expander("Bilgileri düzenle"):
-        with st.form("duzenle"):
+    with st.expander("Hayvanın bilgilerini düzelt"):
+        with st.form(f"duzenle_{kupe}"):
             c = st.columns(2)
+            kupe_y = c[0].text_input("Küpe no", kupe)
+            cins_l = ["Dişi", "Erkek"] if h["Cinsiyet"] in ("Dişi", "Erkek") else [h["Cinsiyet"], "Dişi", "Erkek"]
+            cins_y = c[1].selectbox("Cinsiyet", cins_l, index=cins_l.index(h["Cinsiyet"]))
             ad_y = c[0].text_input("Ad", h["Ad"])
             sirt_y = c[1].text_input("Sırt no", h["Sırt No"])
             sinif_y = c[0].selectbox("Sınıf", logic.SINIFLAR, index=logic.SINIFLAR.index(h["Sınıf"]) if h["Sınıf"] in logic.SINIFLAR else 0)
@@ -776,8 +783,18 @@ def hayvan_karti(V: dict) -> None:
             baba_y = c[1].text_input("Baba / sperma", h["Baba / Sperma"])
             not_y = st.text_input("Not", h["Not"])
             if st.form_submit_button("Değişiklikleri kaydet", type="primary", use_container_width=True):
-                d.guncelle("Hayvanlar", "Küpe No", kupe, {"Ad": ad_y, "Sırt No": sirt_y, "Sınıf": sinif_y, "Amaç": amac_y, "Irk": irk_y,
-                                                         "Grup": grup_y, "Doğum Tarihi": dog_y.isoformat() if dog_y else "",
+                kupe_y = kupe_y.strip()
+                if not kupe_y or len(kupe_y.split()) > 1:
+                    st.error("Küpe no boş olamaz ve boşluk içeremez.")
+                    return
+                if kupe_y != kupe and kupe_y in set(V["h"]["Küpe No"]):
+                    st.error(f"{kupe_y} zaten kayıtlı başka bir hayvanın küpesi. Aynı hayvansa yanlış olanı aşağıdan silin.")
+                    return
+                if kupe_y != kupe:
+                    _kupe_tasi(d, kupe, kupe_y)
+                    st.session_state["kart_git"] = kupe_y
+                d.guncelle("Hayvanlar", "Küpe No", kupe_y, {"Ad": ad_y, "Sırt No": sirt_y, "Sınıf": sinif_y, "Amaç": amac_y, "Irk": irk_y,
+                                                         "Cinsiyet": cins_y, "Grup": grup_y, "Doğum Tarihi": dog_y.isoformat() if dog_y else "",
                                                          "Doğum Ağırlığı": dkg_y, "Anne Küpe": anne_y, "Baba / Sperma": baba_y, "Not": not_y})
                 _bildir_yenile("Kaydedildi.")
     with st.expander("Sürüden çıkış (satış / ölüm / kesim)" if h["Durum"] == "Sürüde" else "Sürüye geri al"):
@@ -795,6 +812,35 @@ def hayvan_karti(V: dict) -> None:
             if st.button("Sürüye geri al"):
                 d.guncelle("Hayvanlar", "Küpe No", kupe, {"Durum": "Sürüde", "Çıkış Tarihi": "", "Çıkış Nedeni": "", "Çıkış Notu": ""})
                 st.rerun()
+
+
+    with st.expander("Yanlış eklenen hayvanı sil"):
+        say = [f"{len(ev)} işlem kaydı" if len(ev) else "", f"{len(s)} süt kaydı" if len(s) else "", "fotoğrafı" if foto or boga_foto else ""]
+        say = ", ".join(x for x in say if x)
+        st.warning(f"{etik.get(kupe, kupe)} tamamen silinir" + (f"; {say} da gider" if say else "") + ". Geri alınamaz. "
+                   "Hayvan satıldı, öldü ya da kesildiyse silmeyin, yukarıdaki 'Sürüden çıkış'ı kullanın.")
+        onay = st.checkbox("Bu hayvan yanlış eklendi, silinsin", key=f"sil_onay_{kupe}")
+        if st.button("Hayvanı sil", key=f"sil_{kupe}", disabled=not onay, use_container_width=True):
+            for sekme in ("Olaylar", "Süt"):
+                d.sil(sekme, "Küpe No", kupe)
+            for ek, var in (("", foto), (BOGA_FOTO_EK, boga_foto)):
+                if var:
+                    d.foto_yaz(kupe + ek, b"")
+            d.sil("Hayvanlar", "Küpe No", kupe)
+            _bildir_yenile(f"{etik.get(kupe, kupe)} silindi.")
+
+
+def _kupe_tasi(d, eski: str, yeni: str) -> None:
+    """Küpe no düzeltilince hayvanın bütün kayıtları, yavrularının anne bilgisi ve fotoğrafı yeni numaraya geçer."""
+    for sekme in ("Olaylar", "Süt"):
+        d.guncelle(sekme, "Küpe No", eski, {"Küpe No": yeni})
+    d.guncelle("Hayvanlar", "Anne Küpe", eski, {"Anne Küpe": yeni})
+    for ek in ("", BOGA_FOTO_EK):
+        f = d.foto_oku(eski + ek)
+        if f:
+            d.foto_yaz(yeni + ek, f)
+            d.foto_yaz(eski + ek, b"")
+    d.guncelle("Hayvanlar", "Küpe No", eski, {"Küpe No": yeni})
 
 
 # =====================================================================  SÜRÜ

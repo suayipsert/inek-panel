@@ -78,37 +78,59 @@ def oku(ham: bytes) -> dict:
     return ayikla(ocr_metin(ham))
 
 
+LISTE_ALANLARI = "küpe no, sırt no, ad, doğum tarihi, ırk, cinsiyet, anne küpe"
+_KUPE = re.compile(r"\b[Tt][RrTt]\s?([0-9OoIlSBe]{9,14})\b")
+_IRK = (("holst", "Siyah Alaca (Holstein)"), ("siyah", "Siyah Alaca (Holstein)"), ("simen", "Montofon (Simental)"),
+        ("jerse", "Jersey"), ("esmer", "Esmer (Brown Swiss)"), ("montof", "Montofon (Simental)"), ("angus", "Angus"),
+        ("sarol", "Şarole"), ("limuz", "Limuzin"))
+
+
+def _rakam(s: str) -> str:
+    return s.translate(str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1", "S": "5", "B": "8", "e": "8"}))
+
+
 def liste_ayikla(metin: str) -> list[str]:
-    """Hayvan listesi fotoğrafının OCR metninden 'küpe, sırt, ad, doğum' satırları üretir (kullanıcı kontrol edip düzeltir)."""
+    """Hayvan listesi fotoğrafının OCR metninden LISTE_ALANLARI sırasıyla satırlar üretir (kullanıcı kontrol edip düzeltir).
+    Resmi listede (ırk / cinsiyet / ikinci küpe olan satır) baştaki sayı sıra numarasıdır, ikinci küpe annenindir."""
     cikti, goru = [], set()
     for satir in metin.splitlines():
         s = re.sub(r"[|_\[\]{}]+", " ", satir).strip()
         if not s:
             continue
-        m = re.search(r"\b([Tt][Rr])\s?([0-9OoIl]{9,12})\b", s)
-        kalan = s
-        if m:
-            kupe = "TR" + re.sub(r"[Oo]", "0", re.sub(r"[Il]", "1", m.group(2)))
-            kalan = s.replace(m.group(0), " ")
+        kupeler = list(_KUPE.finditer(s))
+        if kupeler:
+            kupe = "TR" + _rakam(kupeler[0].group(1))
+            anne = "TR" + _rakam(kupeler[1].group(1)) if len(kupeler) > 1 else ""
+            for m in reversed(kupeler):
+                s = s[:m.start()] + " " + s[m.end():]
         else:
             m = re.search(r"\b(\d{9,12})\b", s)
             if not m:
                 continue
-            kupe = "TR" + m.group(1)
-            kalan = s.replace(m.group(0), " ")
-        if sum(c.isdigit() for c in kupe) < 8 or kupe in goru:
+            kupe, anne = "TR" + m.group(1), ""
+            s = s[:m.start()] + " " + s[m.end():]
+        if kupe in goru:
             continue
         goru.add(kupe)
         dog = ""
-        md = re.search(r"\b(\d{1,2})[-./](\d{1,2})[-./](\d{4})\b", kalan)
+        md = re.search(r"\b(\d{1,2})[-./](\d{1,2})[-./](\d{4})\b", s)
         if md:
             dog = f"{int(md.group(1)):02d}.{int(md.group(2)):02d}.{md.group(3)}"
-            kalan = kalan.replace(md.group(0), " ")
-        sirt = ""
-        ms = re.search(r"(?<![\w.])(\d{1,6})(?![\w.])", kalan)
-        if ms:
-            sirt = ms.group(1)
-            kalan = kalan.replace(ms.group(0), " ", 1)
-        ad = " ".join(w for w in re.split(r"\s+", re.sub(r"[^\w\sğüşöçıİĞÜŞÖÇ-]", " ", kalan)) if len(w) > 1 and not w.isdigit())
-        cikti.append(", ".join([kupe, sirt, ad, dog]).rstrip(", ") if (sirt or ad or dog) else kupe)
+            s = s.replace(md.group(0), " ")
+        sade = _sade(s).lower()
+        irk = next((ad for ek, ad in _IRK if ek in sade), "")
+        cins = "Erkek" if re.search(r"\berkek\b", sade) else ("Dişi" if re.search(r"\bdis[il1]?\b", sade) else "")
+        sirt = ad = ""
+        if not (irk or cins or anne):  # sade liste: küpe, sırt no, ad
+            ms = re.search(r"(?<![\w.])(\d{1,6})(?![\w.])", s)
+            if ms:
+                sirt = ms.group(1)
+                s = s.replace(ms.group(0), " ", 1)
+            ad = " ".join(w for w in re.split(r"\s+", re.sub(r"[^\w\s-]", " ", s)) if len(w) > 1 and not w.isdigit())
+        cikti.append(", ".join([kupe, sirt, ad, dog, irk, cins, anne]).rstrip(", "))
     return cikti
+
+
+def kupe_supheli(kupe: str) -> bool:
+    """TR ile başlayan devlet küpesi 12 haneli olmalı."""
+    return bool(re.match(r"(?i)tr", kupe)) and not re.fullmatch(r"(?i)tr\d{12}", kupe)

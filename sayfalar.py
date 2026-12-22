@@ -814,12 +814,13 @@ def suru(V: dict) -> None:
                                           "Durum": "Sürüde", "Çıkış Tarihi": "", "Çıkış Nedeni": "", "Çıkış Notu": "", "Not": ""}])
                     st.success(f"{kupe.strip()} eklendi.")
     with sek3:
-        st.caption("Excel'den kopyalayıp yapıştırın. Her satır bir hayvan: küpe no, sırt no, ad, doğum tarihi (gg.aa.yyyy) — sırasıyla, aralarında sekme veya noktalı virgül/virgül. Yalnızca küpe no zorunlu.")
+        st.caption("Excel'den kopyalayıp yapıştırın. Her satır bir hayvan: küpe no, sırt no, ad, doğum tarihi (gg.aa.yyyy), ırk, cinsiyet, anne küpe — sırasıyla, aralarında sekme veya noktalı virgül/virgül. Yalnızca küpe no zorunlu; satırda cinsiyet yazmıyorsa aşağıdaki seçim kullanılır.")
         c = st.columns(4)
         sinif = c[0].selectbox("Sınıf (hepsi için)", logic.SINIFLAR, key="tp_sinif")
         amac = c[1].selectbox("Amaç", ["Süt", "Besi"], key="tp_amac")
         cins = c[2].selectbox("Cinsiyet", ["Dişi", "Erkek"], key="tp_cins")
         grup = c[3].text_input("Grup / padok", key="tp_grup")
+        erkek_sinif = st.selectbox("Listedeki erkeklerin sınıfı", ["Buzağı", "Dana / Tosun (besi)", "Boğa"], key="tp_erkek")
         foto = st.file_uploader("Liste fotoğrafı (kamera ile çekin ya da galeriden seçin)", type=["jpg", "jpeg", "png", "webp"], key="tp_foto")
         if foto:
             imza = (foto.name, foto.size)
@@ -850,8 +851,8 @@ def suru(V: dict) -> None:
             for i, ln in enumerate(metin.splitlines(), 1):
                 if not ln.strip():
                     continue
-                p = [x.strip() for x in ln.replace(";", "\t").replace(",", "\t").split("\t")] + ["", "", "", ""]
-                kupe, sirt, ad, dog = p[0], p[1], p[2], p[3]
+                p = [x.strip() for x in ln.replace(";", "\t").replace(",", "\t").split("\t")] + [""] * 7
+                kupe, sirt, ad, dog, irk_s, cins_s, anne_s = p[:7]
                 dt = tarih_oku(dog) if dog else None
                 if not kupe:
                     hatalar.append(f"{i}. satır: küpe no yok")
@@ -861,10 +862,16 @@ def suru(V: dict) -> None:
                     hatalar.append(f"{i}. satır: {kupe} zaten kayıtlı / listede iki kez")
                 elif dog and not dt:
                     hatalar.append(f"{i}. satır: doğum tarihi okunamadı ({dog})")
+                elif pasaport.kupe_supheli(kupe) or pasaport.kupe_supheli(anne_s):
+                    hatalar.append(f"{i}. satır: küpe TR + 12 rakam olmalı, eksik ya da fazla okunmuş ({kupe}{' / anne ' + anne_s if anne_s else ''})")
+                elif cins_s and cins_s not in ("Dişi", "Erkek"):
+                    hatalar.append(f"{i}. satır: cinsiyet Dişi ya da Erkek olmalı ({cins_s})")
                 else:
                     goru.add(kupe)
-                    satirlar.append({"Küpe No": kupe, "Sırt No": sirt, "Ad": ad, "Sınıf": sinif, "Amaç": amac, "Irk": "", "Cinsiyet": cins,
-                                     "Doğum Tarihi": dt.isoformat() if dt else "", "Doğum Ağırlığı": "", "Anne Küpe": "", "Baba / Sperma": "",
+                    cins_h = cins_s or cins
+                    sinif_h = erkek_sinif if cins_h == "Erkek" and sinif in ("İnek", "Düve") else sinif
+                    satirlar.append({"Küpe No": kupe, "Sırt No": sirt, "Ad": ad, "Sınıf": sinif_h, "Amaç": amac, "Irk": irk_s, "Cinsiyet": cins_h,
+                                     "Doğum Tarihi": dt.isoformat() if dt else "", "Doğum Ağırlığı": "", "Anne Küpe": anne_s, "Baba / Sperma": "",
                                      "Grup": grup.strip(), "Giriş Tarihi": "", "Giriş Şekli": "", "Durum": "Sürüde", "Çıkış Tarihi": "",
                                      "Çıkış Nedeni": "", "Çıkış Notu": "", "Not": ""})
             for h_ in hatalar:
@@ -1443,7 +1450,10 @@ def _excel(V: dict) -> bytes:
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
         for s in ("Hayvanlar", "Olaylar", "Süt", "Tank", "Yem", "Tarla Masrafları"):
-            V["d"].oku(s).to_excel(w, sheet_name=s[:31], index=False)
+            t = V["d"].oku(s)
+            if not ortak.sistem_yoneticisi():
+                t = t.drop(columns=["Kullanıcı"], errors="ignore")
+            t.to_excel(w, sheet_name=s[:31], index=False)
     return buf.getvalue()
 
 
@@ -1581,7 +1591,8 @@ def ayarlar_sayfasi(V: dict) -> None:
                     _bildir_yenile("Kaydedildi.")
     with sek[2]:
         u = d.oku("Kullanıcılar", taze=True)
-        st.dataframe(u[["Kullanıcı", "Ad", "Rol", "Değiştirmeli"]].rename(columns={"Değiştirmeli": "İlk giriş bekliyor (1)"}), hide_index=True, use_container_width=True)
+        gizli = set() if ortak.sistem_yoneticisi() else ortak.sistem_yoneticileri()
+        st.dataframe(u[~u["Kullanıcı"].str.lower().isin(gizli)][["Kullanıcı", "Ad", "Rol", "Değiştirmeli"]].rename(columns={"Değiştirmeli": "İlk giriş bekliyor (1)"}), hide_index=True, use_container_width=True)
         st.markdown("**Yeni kullanıcı ekle / şifre sıfırla**")
         with st.form("kul_ekle"):
             c = st.columns(3)
@@ -1592,6 +1603,8 @@ def ayarlar_sayfasi(V: dict) -> None:
                 ad = ad.strip().lower()
                 if not ad or not ad.replace("_", "").replace(".", "").isalnum():
                     st.error("Kullanıcı adı yalnızca harf/rakam olmalı.")
+                elif ad in gizli:
+                    st.error("Bu kullanıcı adı kullanılamaz.")
                 else:
                     gs = ortak.gecici_sifre()
                     tuz = ortak.yeni_tuz()

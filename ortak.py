@@ -206,6 +206,18 @@ def otomatik_giris() -> bool:
     return False
 
 
+def sistem_yoneticileri() -> set[str]:
+    """Gizli ayarlardaki yöneticiler; başka kullanıcılara listelenmez."""
+    try:
+        return {str(x).lower() for x in st.secrets["farm"].get("yoneticiler", [])}
+    except Exception:  # noqa: BLE001
+        return {"deneme"} if os.environ.get("INEK_YEREL") else set()
+
+
+def sistem_yoneticisi() -> bool:
+    return str(st.session_state.get("kullanici", "")).lower() in sistem_yoneticileri()
+
+
 def giris_kapisi() -> None:
     """Giriş yapılmamışsa giriş / zorunlu şifre değiştirme ekranını gösterir ve durur."""
     kullanicilari_tohumla()
@@ -382,7 +394,11 @@ def turkce_ceviri() -> None:
           "document.addEventListener('click',function(e){var l=e.target.closest&&e.target.closest('[data-testid=stSidebar] [role=radiogroup] label');"
           "if(!l||!window.matchMedia('(max-width: 768px)').matches)return;"
           "setTimeout(function(){var b=document.querySelector('[data-testid=stSidebarCollapseButton] button,[data-testid=stSidebar] button[data-testid=stBaseButton-headerNoPadding]');if(b)b.click();},350);},true);"
-          "})();")
+          "})();"
+          # Streamlit barındırma simgeleri (kırmızı taç, 'Created by') uygulamanın dışındaki çerçevede durur
+          "try{var h=window.parent.document;if(window.parent!==window&&!h.getElementById('trc-gizle')){var c=h.createElement('style');c.id='trc-gizle';"
+          "c.textContent='[class*=_viewerBadge_],[class*=_profileContainer_],[class*=_profilePreview_],:has(> [class*=_profileContainer_]){display:none !important}';"
+          "h.head.appendChild(c);}}catch(e){}")
     components.html("<script>try{var d=window.parent.document;d.documentElement.setAttribute('lang','tr');"
                     "if(!window.parent.__trc){var s=d.createElement('script');s.textContent=" + json.dumps(js) +
                     ";d.head.appendChild(s);}}catch(e){}</script>", height=0)

@@ -31,10 +31,10 @@ def main() -> None:
         st.error("Veri tablosuna bağlanılamadı. Gizli ayarlar ve tablo paylaşımı kontrol edilmeli.")
         st.caption(f"{type(exc).__name__}: {str(exc)[:200]}")
         st.stop()
+    ortak.turkce_ceviri()  # giriş ekranında da geçerli olsun
     ortak.giris_kapisi()
     ortak.css()
     ortak.oturum_isaretleri()
-    ortak.turkce_ceviri()
     adlar = [a for a, _ in SAYFALAR]
     with st.sidebar:
         st.markdown(f"### 🐄 {ortak.ciftlik_adi()}")
@@ -45,8 +45,9 @@ def main() -> None:
             ortak.cikis_yap()
     V = sayfalar.veri()
     _m = st.session_state.pop("_bildir", None)
+    yer = st.empty()  # yer hep ayrılır; mesaj kaybolunca alttaki sekmeler başa dönmesin
     if _m:
-        st.success(_m, icon="✅")
+        yer.success(_m, icon="✅")
     dict(SAYFALAR)[sec](V)
 
 

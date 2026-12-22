@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 from datetime import date, timedelta
 
 import pandas as pd
@@ -10,6 +11,7 @@ import streamlit as st
 
 import boga
 import logic
+import pasaport
 import ortak
 from logic import tarih_oku, tr_tarih, sayi
 from ortak import fmt, kpi_satiri, rozet
@@ -902,15 +904,56 @@ def _tohumlama_kaydet(V: dict, p: dict, etik: dict) -> None:
                    f"tekrar kızgınlık takibi {tr_tarih(kz)} tarihinde başlar. Tutmazsa yeniden tohumlama girin; doğum tarihi son tohumlamadan hesaplanır.")
 
 
+def _pasaport_oku(di: pd.DataFrame, n: int, pas) -> None:
+    """Yüklenen pasaport fotoğrafını bir kez okuyup form alanlarını doldurur."""
+    imza = (pas.name, pas.size)
+    if st.session_state.get("ur_pas_imza") == (n, imza):
+        o = st.session_state.get("ur_pas_oku")
+    else:
+        if not pasaport.mevcut():
+            st.info("Fotoğraf okuma bu sunucuda kapalı; bilgileri elle yazın. Fotoğraf yine de kaydedilir.")
+            return
+        with st.spinner("Pasaport okunuyor…"):
+            try:
+                o = pasaport.oku(pas.getvalue())
+            except Exception as e:
+                st.warning(f"Fotoğraf okunamadı ({e}); bilgileri elle yazın.")
+                return
+        st.session_state["ur_pas_imza"], st.session_state["ur_pas_oku"] = (n, imza), o
+        if o.get("Tohumlama Tarihi"):
+            st.session_state[f"ur_toh_t{n}"] = o["Tohumlama Tarihi"]
+        ad, ku = o.get("Boğa Adı", ""), o.get("Boğa Kulak No", "")
+        if ad or ku:
+            st.session_state[f"ur_toh_b{n}"] = f"{ad} ({ku})" if ad and ku else (ad or ku)
+        ek = [f"Belge {o['Belge No']}" if o.get("Belge No") else "", f"teknisyen {o['Teknisyen']}" if o.get("Teknisyen") else ""]
+        st.session_state[f"ur_toh_n{n}"] = ", ".join(x for x in ek if x)
+        rakam = re.sub(r"\D", "", o.get("İnek Kulak No", ""))
+        if rakam:
+            for k in di["Küpe No"]:
+                if re.sub(r"\D", "", k).endswith(rakam[-9:]):
+                    st.session_state[f"ur_toh_h{n}"] = k
+                    break
+    if not o:
+        st.warning("Fotoğraftan bilgi okunamadı. Düz ve net çekin ya da bilgileri elle yazın.")
+        return
+    satirlar = [f"**{a}:** {tr_tarih(o[a]) if isinstance(o.get(a), date) else o[a]}" for a in pasaport.ALANLAR if o.get(a)]
+    st.success("Pasaporttan okunan (kontrol edin, yanlışsa aşağıda düzeltin):  \n" + "  \n".join(satirlar))
+    rakam = re.sub(r"\D", "", o.get("İnek Kulak No", ""))
+    if rakam and not any(re.sub(r"\D", "", k).endswith(rakam[-9:]) for k in di["Küpe No"]):
+        st.warning(f"{o['İnek Kulak No']} küpeli hayvan panelde kayıtlı değil. Önce Sürü sayfasından ekleyin, sonra tohumlamayı kaydedin.")
+
+
 def _tohumlama_formu(V: dict, di: pd.DataFrame) -> None:
     etik = ortak.hayvan_etiketleri(V["h"])
     n = st.session_state.get("ur_toh_n", 0)  # başarılı kayıttan sonra formu boşaltmak için anahtar değişir
+    pas = st.file_uploader("Boğa / aşılama pasaportu fotoğrafı (çekin, bilgiler otomatik dolsun)", type=["jpg", "jpeg", "png", "webp"], key=f"ur_toh_f{n}")
+    if pas:
+        _pasaport_oku(di, n, pas)
     with st.form("ur_toh", clear_on_submit=False):
         kupe = st.selectbox("Hayvan", list(di["Küpe No"]), format_func=lambda k: etik.get(k, k), index=None,
                             placeholder="Sırt no, ad ya da küpe yazın", key=f"ur_toh_h{n}")
         tarih = _tarih_girdi("Tohumlama tarihi", f"ur_toh_t{n}")
         boga = st.text_input("Boğa / sperma (kod veya ad)", key=f"ur_toh_b{n}")
-        pas = st.file_uploader("Boğa pasaportu fotoğrafı (isteğe bağlı; telefonda kamera açılır)", type=["jpg", "jpeg", "png", "webp"], key=f"ur_toh_f{n}")
         notu = st.text_input("Not (isteğe bağlı)", key=f"ur_toh_n{n}")
         kaydet = st.form_submit_button("Tohumlamayı kaydet", type="primary", use_container_width=True)
     bek = st.session_state.get("ur_toh_bek")

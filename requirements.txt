@@ -4,3 +4,5 @@ gspread>=6.1.2
 google-auth>=2.32.0
 plotly>=5.22.0
 openpyxl>=3.1.0
+pytesseract>=0.3.10
+Pillow>=10.0.0

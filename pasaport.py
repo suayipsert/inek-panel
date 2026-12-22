@@ -101,6 +101,9 @@ def liste_ayikla(metin: str) -> list[str]:
         if kupeler:
             kupe = "TR" + _rakam(kupeler[0].group(1))
             anne = "TR" + _rakam(kupeler[1].group(1)) if len(kupeler) > 1 else ""
+            once = _sade(s[:kupeler[0].start()]).lower()
+            if not anne and (any(ek in once for ek, _ in _IRK) or re.search(r"\berkek\b|\bdis[il1]\b", once)):
+                kupe, anne = "", kupe  # ırk/cinsiyetten sonra gelen küpe annenindir; hayvanın kendi küpesi okunamamış
             for m in reversed(kupeler):
                 s = s[:m.start()] + " " + s[m.end():]
         else:
@@ -109,7 +112,7 @@ def liste_ayikla(metin: str) -> list[str]:
                 continue
             kupe, anne = "TR" + m.group(1), ""
             s = s[:m.start()] + " " + s[m.end():]
-        if kupe in goru:
+        if kupe and kupe in goru:
             continue
         goru.add(kupe)
         dog = ""

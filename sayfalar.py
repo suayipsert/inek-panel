@@ -916,7 +916,7 @@ def suru(V: dict) -> None:
                 kupe, sirt, ad, dog, irk_s, cins_s, anne_s = p[:7]
                 dt = tarih_oku(dog) if dog else None
                 if not kupe:
-                    hatalar.append(f"{i}. satır: küpe no yok")
+                    hatalar.append(f"{i}. satır: hayvanın kendi küpe numarası okunamadı, satırın başına yazın" + (f" (anne {anne_s})" if anne_s else ""))
                 elif len(kupe.split()) > 1:
                     hatalar.append(f"{i}. satır: küpe no boşluk içeremez ({kupe}). Alanları virgülle ayırın: küpe no, sırt no, ad, doğum tarihi")
                 elif kupe in mevcut or kupe in goru:

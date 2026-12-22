@@ -25,13 +25,16 @@ def _temizle(ad: str) -> str:
     return " ".join(p)
 
 
-def ocr_metin(ham: bytes) -> str:
+def ocr_metin(ham: bytes, dil: str = "eng") -> str:
     import pytesseract
     from PIL import Image, ImageOps
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(ham))).convert("L")
     im.thumbnail((2600, 2600))
     im = ImageOps.autocontrast(im)
-    return pytesseract.image_to_string(im, lang="eng", config="--psm 6")
+    try:
+        return pytesseract.image_to_string(im, lang=dil, config="--psm 6")
+    except pytesseract.TesseractError:  # istenen dil paketi yoksa İngilizce ile dene
+        return pytesseract.image_to_string(im, lang="eng", config="--psm 6")
 
 
 def ayikla(metin: str) -> dict:
@@ -73,3 +76,39 @@ def ayikla(metin: str) -> dict:
 
 def oku(ham: bytes) -> dict:
     return ayikla(ocr_metin(ham))
+
+
+def liste_ayikla(metin: str) -> list[str]:
+    """Hayvan listesi fotoğrafının OCR metninden 'küpe, sırt, ad, doğum' satırları üretir (kullanıcı kontrol edip düzeltir)."""
+    cikti, goru = [], set()
+    for satir in metin.splitlines():
+        s = re.sub(r"[|_\[\]{}]+", " ", satir).strip()
+        if not s:
+            continue
+        m = re.search(r"\b([Tt][Rr])\s?([0-9OoIl]{9,12})\b", s)
+        kalan = s
+        if m:
+            kupe = "TR" + re.sub(r"[Oo]", "0", re.sub(r"[Il]", "1", m.group(2)))
+            kalan = s.replace(m.group(0), " ")
+        else:
+            m = re.search(r"\b(\d{9,12})\b", s)
+            if not m:
+                continue
+            kupe = "TR" + m.group(1)
+            kalan = s.replace(m.group(0), " ")
+        if sum(c.isdigit() for c in kupe) < 8 or kupe in goru:
+            continue
+        goru.add(kupe)
+        dog = ""
+        md = re.search(r"\b(\d{1,2})[-./](\d{1,2})[-./](\d{4})\b", kalan)
+        if md:
+            dog = f"{int(md.group(1)):02d}.{int(md.group(2)):02d}.{md.group(3)}"
+            kalan = kalan.replace(md.group(0), " ")
+        sirt = ""
+        ms = re.search(r"(?<![\w.])(\d{1,6})(?![\w.])", kalan)
+        if ms:
+            sirt = ms.group(1)
+            kalan = kalan.replace(ms.group(0), " ", 1)
+        ad = " ".join(w for w in re.split(r"\s+", re.sub(r"[^\w\sğüşöçıİĞÜŞÖÇ-]", " ", kalan)) if len(w) > 1 and not w.isdigit())
+        cikti.append(", ".join([kupe, sirt, ad, dog]).rstrip(", ") if (sirt or ad or dog) else kupe)
+    return cikti

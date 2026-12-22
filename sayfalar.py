@@ -820,6 +820,30 @@ def suru(V: dict) -> None:
         amac = c[1].selectbox("Amaç", ["Süt", "Besi"], key="tp_amac")
         cins = c[2].selectbox("Cinsiyet", ["Dişi", "Erkek"], key="tp_cins")
         grup = c[3].text_input("Grup / padok", key="tp_grup")
+        foto = st.file_uploader("Liste fotoğrafı (kamera ile çekin ya da galeriden seçin)", type=["jpg", "jpeg", "png", "webp"], key="tp_foto")
+        if foto:
+            imza = (foto.name, foto.size)
+            if st.session_state.get("tp_foto_imza") != imza:
+                if not pasaport.mevcut():
+                    st.info("Fotoğraf okuma bu sunucuda kapalı; listeyi elle yazın.")
+                else:
+                    with st.spinner("Liste okunuyor…"):
+                        try:
+                            satirlar_ = pasaport.liste_ayikla(pasaport.ocr_metin(foto.getvalue(), "tur+eng"))
+                        except Exception as e:
+                            satirlar_ = []
+                            st.warning(f"Fotoğraf okunamadı ({e}); listeyi elle yazın.")
+                    st.session_state["tp_foto_imza"] = imza
+                    if satirlar_:
+                        st.session_state["tp_metin"] = "\n".join(satirlar_)
+                        st.session_state["tp_foto_say"] = len(satirlar_)
+                    else:
+                        st.session_state["tp_foto_say"] = 0
+            say = st.session_state.get("tp_foto_say")
+            if say:
+                st.success(f"Fotoğraftan {say} satır okundu. Aşağıdaki listeyi kontrol edin, yanlışları düzeltin, sonra 'Listeyi kontrol et ve ekle'ye basın.")
+            elif say == 0:
+                st.warning("Fotoğraftan küpe numarası okunamadı. Düz ve net çekin ya da listeyi elle yazın.")
         metin = st.text_area("Hayvan listesi", height=180, key="tp_metin")
         if st.button("Listeyi kontrol et ve ekle", type="primary"):
             satirlar, hatalar, mevcut, goru = [], [], set(V["h"]["Küpe No"]), set()

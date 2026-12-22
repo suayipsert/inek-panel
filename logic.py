@@ -47,7 +47,7 @@ def tarih_oku(s) -> date | None:
 def tr_tarih(d) -> str:
     if isinstance(d, str):
         d = tarih_oku(d)
-    return d.strftime("%d.%m.%Y") if d else ""
+    return "" if d is None or pd.isna(d) else d.strftime("%d.%m.%Y")  # boş tarih None, NaN ya da NaT gelebilir
 
 
 def sayi(s, varsayilan: float = 0.0) -> float:

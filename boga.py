@@ -37,7 +37,7 @@ KARNELER = [
             "Boy ve gövde derinliği küçük (boy −0,81, gövde derinliği −1,39): iri çerçeveli inek beklemeyin",
             "Bu değerler ABD koşullarında hesaplandı; Türkiye'deki bakım ve yemleme ile sonuç farklı çıkabilir",
         ],
-        "kaynak": "Semex, boğa sayfası 0200HO12372 (GTPI 2915; değerler Nisan 2026 ortak değerlendirmesinden)",
+        "kaynak": "Semex, boğa sayfası 0200HO12372 (GTPI 2915; bu belgenin tarihi doğrulanamadı, Nisan 2026 tarihli belgede GTPI 2835 yazıyor)",
     },
 ]
 

@@ -1,6 +1,7 @@
 """Panel sayfaları."""
 from __future__ import annotations
 
+import html
 import io
 import re
 from datetime import date, timedelta
@@ -119,12 +120,34 @@ def _liste_yonet(d, sekme: str, alanlar: list, zorunlu: list, anahtar: str) -> N
                 st.error("Şunu yazın: " + ", ".join(eksik))
             else:
                 kayit = {k: str(x).strip().replace(",", ".") if k.endswith("(gün)") or k.startswith("Kg") else str(x).strip() for k, x in v.items()}
-                kayit["ID"] = yeni_id()
-                d.ekle(sekme, [kayit])
-                _bildir_yenile("Eklendi.")
+                if _ayni_kayit(p, kayit, list(kayit)):
+                    st.error("Aynısı listede zaten var, tekrar eklenmedi.")
+                else:
+                    kayit["ID"] = yeni_id()
+                    d.ekle(sekme, [kayit])
+                    _bildir_yenile("Eklendi.")
     sayisal = lambda k: k.endswith("(gün)") or k.startswith("Kg")
     _duzelt(d, sekme, p, [(k, e, "sayi" if sayisal(k) else ("sec" if sec else "metin"), sec) for k, e, sec, _ in alanlar], anahtar,
             lambda r: " · ".join(str(r[k]) for k, _, _, _ in alanlar[:3] if str(r[k]).strip()))
+
+
+TEK_KAYIT = {"Tohumlama", "Gebelik Kontrolü", "Doğum", "Kızgınlık", "Kuruya Çıkarma", "Tartım", "Sütten Kesim", "Düşük"}  # hayvan başına günde bir
+
+
+def _olay_var(o: pd.DataFrame, kupe: str, tur: str, tarih: date, detay: str) -> bool:
+    """Aynı hayvana aynı gün aynı işlem girilmiş mi? İlaç, aşı ve notta adı/içeriği de aynıysa tekrar sayılır."""
+    x = o[(o["Küpe No"] == kupe) & (o["Tür"] == tur) & (o["Tarih"] == tarih.isoformat())]
+    if tur not in TEK_KAYIT:
+        x = x[x["Detay"].str.strip().str.lower() == str(detay).strip().lower()]
+    return not x.empty
+
+
+def _ayni_kayit(df: pd.DataFrame, kayit: dict, kolonlar: list[str]) -> bool:
+    """Tabloda bu kolonların hepsi aynı olan bir satır var mı?"""
+    x = df
+    for k in kolonlar:
+        x = x[x[k].astype(str).str.strip().str.lower() == str(kayit[k]).strip().lower()]
+    return not x.empty
 
 
 def _kim() -> str:
@@ -160,8 +183,7 @@ def _tarih_girdi(etiket: str, anahtar: str, varsayilan=None, **kw):
 def genel_bakis(V: dict) -> None:
     d, t, b = V["d"], V["t"], V["b"]
     k = logic.gostergeler(t, V["o"], V["h"], V["s"], b)
-    st.markdown(f"## {ortak.ciftlik_adi()}")
-    st.caption(f"Bugün {tr_tarih(b)}")
+    ortak.ust_serit(ortak.ciftlik_adi(), tr_tarih(b))
     if k["toplam"] == 0:
         st.info("Henüz hayvan kaydı yok. **Sürü** sayfasından hayvanları ekleyerek başlayın.")
         return
@@ -193,7 +215,7 @@ def genel_bakis(V: dict) -> None:
             sira = sorted(kategoriler.items(), key=lambda kv: ({"kirmizi": 0, "sari": 1, "yesil": 2}[kv[1][0]["seviye"]], kv[0]))
             for kat, liste in sira:
                 sev = liste[0]["seviye"]
-                with st.expander(f"{'🔴' if sev == 'kirmizi' else '🟡' if sev == 'sari' else '🟢'}  {kat}  ({len(liste)})",
+                with st.expander(f":{'red' if sev == 'kirmizi' else 'orange' if sev == 'sari' else 'green'}-badge[{len(liste)}]  **{kat}**",
                                  expanded=(sev == "kirmizi")):
                     for u in liste:
                         st.markdown(f"<div class='uyari {u['seviye']}'><b>{u['ad'] or u['kupe']}</b> "
@@ -279,13 +301,35 @@ def _boga_karnesi(r) -> None:
     k = boga.bul(r.get("Boğa/Sperma", "") if hasattr(r, "get") else "")
     if not k:
         return
-    with st.expander(f"Babasının karnesi: {k['ad']}", expanded=True):
+    with st.expander(f"Son tohumlama boğası: {k['ad']}"):
         st.markdown(f"**{k['tip']}**  \n{k['ulke']}  \n<span class='ipucu'>{k['kimlik']}</span>  \n<span class='ipucu'>{k['pedigri']}</span>",
                     unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame(k["ozet"], columns=["Özellik", "Değer", "Anlamı"]), hide_index=True, use_container_width=True)
+        st.markdown("<div class='ozellik'>" + "".join(f"<div><span>{a}</span><b>{v}</b><i>{n}</i></div>" for a, v, n in k["ozet"]) + "</div>", unsafe_allow_html=True)
         st.markdown("**Güçlü yanları**\n" + "\n".join(f"- {x}" for x in k["guclu"]))
         st.markdown("**Dikkat**\n" + "\n".join(f"- {x}" for x in k["dikkat"]))
         st.caption(f"Kaynak: {k['kaynak']}. Genetik tahmindir, garanti değildir.")
+
+
+def _olay_ozet(r) -> str:
+    """Bir olayın açıklaması; anlamı türe göre değişen alanlar burada adıyla yazılır."""
+    tur, det, x, y = r["Tür"], r["Detay"].strip(), str(r["Değer"]).strip(), str(r["Değer2"]).strip()
+    if tur == "Tohumlama":
+        p = [f"Boğa: {det}" if det else "Boğa yazılmamış"]
+    elif tur in ("Tedavi", "Aşı", "Parazit"):
+        p = [det, f"süt çekme {x} gün" if x else "", f"et çekme {y} gün" if y else ""]
+    elif tur == "Tartım":
+        p = [f"{x} kg" if x else "", det]
+    else:
+        p = [det, x, y]
+    return " · ".join(q for q in p + [r["Not"].strip()] if q)
+
+
+def _gecmis_html(ev: pd.DataFrame) -> str:
+    renk = {"Tohumlama": "sari", "Gebelik Kontrolü": "yesil", "Doğum": "yesil", "Tedavi": "kirmizi", "Düşük": "kirmizi", "Aşı": "mavi", "Parazit": "mavi"}
+    return "<div class='gecmis'>" + "".join(
+        f"<div class='olay {renk.get(r['Tür'], 'gri')}'><div class='tarih'>{tr_tarih(r['Tarih'])}</div>"
+        f"<div><b>{html.escape(OLAY_ETIKET.get(r['Tür'], r['Tür']))}</b><div class='ipucu'>{html.escape(_olay_ozet(r))}</div></div></div>"
+        for _, r in ev.iterrows()) + "</div>"
 
 
 def ortak_ad(r) -> str:
@@ -455,14 +499,15 @@ def kayit_gir(V: dict) -> None:
         st.warning("Bu işlem için uygun hayvan yok.")
         return
     secenekler = list(uygun["Küpe No"])
-    with st.form(f"kg_{tur}", clear_on_submit=False):
+    n_ = st.session_state.get("kg_n", 0)  # başarılı kayıttan sonra form boşalsın diye anahtar değişir
+    with st.form(f"kg_{tur}_{n_}", clear_on_submit=False):
         if tur in COKLU:
-            secili = st.multiselect("Hayvan(lar)", secenekler, format_func=lambda k: etik.get(k, k), key=f"kg_h_{tur}", placeholder="Sırt no, ad ya da küpe yazın")
+            secili = st.multiselect("Hayvan(lar)", secenekler, format_func=lambda k: etik.get(k, k), key=f"kg_h_{tur}_{n_}", placeholder="Sırt no, ad ya da küpe yazın")
         else:
             tek = st.selectbox("Hayvan", secenekler, format_func=lambda k: etik.get(k, k), index=None,
-                               placeholder="Sırt no, ad ya da küpe yazın", key=f"kg_h_{tur}")
+                               placeholder="Sırt no, ad ya da küpe yazın", key=f"kg_h_{tur}_{n_}")
             secili = [tek] if tek else []
-        tarih = _tarih_girdi("Tarih", f"kg_t_{tur}")
+        tarih = _tarih_girdi("Tarih", f"kg_t_{tur}_{n_}")
         detay = deger = deger2 = notu = ""
         buzagilar: list[dict] = []
         ilac_ad = ""
@@ -480,11 +525,11 @@ def kayit_gir(V: dict) -> None:
             st.markdown("**Buzağı bilgisi**")
             for i in range(n):
                 c = st.columns([1.2, 1, 1, 1, 1])
-                buzagilar.append({"kupe": c[0].text_input(f"Küpe No {i + 1}", key=f"bz_k{i}"),
-                                  "sirt": c[1].text_input("Sırt no", key=f"bz_s{i}"),
-                                  "cins": c[2].selectbox("Cinsiyet", ["Dişi", "Erkek"], key=f"bz_c{i}"),
-                                  "kg": c[3].text_input("Doğum kg", key=f"bz_g{i}"),
-                                  "olu": c[4].checkbox("Ölü doğdu", key=f"bz_o{i}")})
+                buzagilar.append({"kupe": c[0].text_input(f"Küpe No {i + 1}", key=f"bz_k{i}_{n_}"),
+                                  "sirt": c[1].text_input("Sırt no", key=f"bz_s{i}_{n_}"),
+                                  "cins": c[2].selectbox("Cinsiyet", ["Dişi", "Erkek"], key=f"bz_c{i}_{n_}"),
+                                  "kg": c[3].text_input("Doğum kg", key=f"bz_g{i}_{n_}"),
+                                  "olu": c[4].checkbox("Ölü doğdu", key=f"bz_o{i}_{n_}")})
         elif tur in ("Tedavi", "Aşı", "Parazit"):
             ilaclar = d.oku("İlaçlar")
             adlar = [""] + list(ilaclar["Ad"])
@@ -534,7 +579,24 @@ def _kg_dogrula(V: dict, p: dict, etik: dict):
         hata.append("Tarih ileri bir gün olamaz.")
     for k in secili:
         r = t[t["Küpe No"] == k].iloc[0]
+        tekrar_detay = (detay.strip() or ilac_ad) if tur in ("Tedavi", "Aşı", "Parazit") else (detay.strip() or p.get("notu", ""))
+        if tur == "Not":
+            tekrar = not V["o"][(V["o"]["Küpe No"] == k) & (V["o"]["Tür"] == "Not") & (V["o"]["Tarih"] == tarih.isoformat())
+                               & (V["o"]["Not"].str.strip() == p.get("notu", "").strip())].empty
+        else:
+            tekrar = _olay_var(V["o"], k, tur, tarih, tekrar_detay)
+        if tekrar:
+            hata.append(f"{etik[k]} için {tr_tarih(tarih)} tarihli {OLAY_ETIKET[tur].lower()} zaten kayıtlı. Yanlışsa Hayvan Kartı'ndan düzeltin.")
+            continue
+        son_t = r["Son Tohumlama"] if r["Son Tohumlama"] is not None and not pd.isna(r["Son Tohumlama"]) else None
+        if tur == "Gebelik Kontrolü" and detay == "Gebe" and son_t and 0 <= (tarih - son_t).days < 25:
+            uyari.append(f"{etik[k]} son tohumlaması {tr_tarih(son_t)}, sadece {(tarih - son_t).days} gün önce. Bu kadar erken gebelik görülmez; "
+                         "tohumlama tarihi yanlış olabilir. Yanlışsa önce Hayvan Kartı'ndan düzeltin.")
         if tur == "Tohumlama":
+            if not detay.strip():
+                uyari.append(f"Boğa / sperma yazılmadı. {tr_tarih(tarih)} tarihli tohumlama boğasız kaydedilecek.")
+            if son_t and tarih < son_t:
+                uyari.append(f"{etik[k]} için daha yeni bir tohumlama var ({tr_tarih(son_t)}). Beklenen doğum yeni olana göre hesaplanır.")
             if r["Üreme"] in ("Gebe", "Gebe (kuruda)"):
                 uyari.append(f"{etik[k]} gebe görünüyor.")
             if r["Son Doğum"] is not None and not pd.isna(r["Son Doğum"]) and (tarih - r["Son Doğum"]).days < 30:
@@ -598,10 +660,12 @@ def _kg_kaydet(V: dict, p: dict, etik: dict) -> None:
                             "Çıkış Notu": "", "Not": ""})
         if yeniler:
             d.ekle("Hayvanlar", yeniler)
-        st.success(f"Doğum kaydedildi, {len(yeniler)} buzağı sürüye eklendi.")
+        mesaj = f"Doğum kaydedildi, {len(yeniler)} buzağı sürüye eklendi."
     else:
         olay_ekle(d, tarih, secili, tur, detay, deger, deger2, notu)
-        st.success(f"{OLAY_ETIKET[tur]} kaydedildi ({len(secili)} hayvan).")
+        mesaj = f"{OLAY_ETIKET[tur]} kaydedildi: " + (etik.get(secili[0], secili[0]) if len(secili) == 1 else f"{len(secili)} hayvan") + f", {tr_tarih(tarih)}."
+    st.session_state["kg_n"] = st.session_state.get("kg_n", 0) + 1
+    _bildir_yenile(mesaj)
 
 
 # =====================================================================  HAYVAN KARTI
@@ -645,15 +709,14 @@ def hayvan_karti(V: dict) -> None:
              ("Irk", h["Irk"] or "–"), ("Amaç", h["Amaç"] or "–"), ("Grup", h["Grup"] or "–"),
              ("Doğum ağırlığı", (h["Doğum Ağırlığı"] + " kg") if h["Doğum Ağırlığı"] else "–"),
              ("Anne", etik.get(h["Anne Küpe"], h["Anne Küpe"]) or "–"), ("Baba / sperma", h["Baba / Sperma"] or "–")]
-    cols = st.columns(3)
-    for i, (a, v) in enumerate(bilgi):
-        cols[i % 3].markdown(f"<div class='ipucu'>{a}</div><div style='font-weight:600;margin-bottom:8px'>{v}</div>", unsafe_allow_html=True)
+    st.markdown("<div class='bilgi'>" + "".join(f"<div><span>{a}</span><b>{html.escape(str(v))}</b></div>" for a, v in bilgi if v != "–") + "</div>",
+                unsafe_allow_html=True)
     if h["Sınıf"] in ("İnek", "Düve"):
         st.markdown("#### Üreme özeti")
         kpi_satiri([("Son doğum", tr_tarih(r["Son Doğum"]) or "–", f"DIM {fmt(r['DIM'], 0)}" if r["DIM"] == r["DIM"] and r["DIM"] is not None else ""),
                     ("Son tohumlama", tr_tarih(r["Son Tohumlama"]) or "–", f"{r['Boğa/Sperma']}" if r["Boğa/Sperma"] else ""),
                     ("Beklenen doğum", tr_tarih(r["Beklenen Doğum"]) or "–", f"kuruya: {tr_tarih(r['Kuruya Çıkış'])}" if r["Kuruya Çıkış"] is not None and not pd.isna(r["Kuruya Çıkış"]) else ""),
-                    ("Açık gün", fmt(r["Açık Gün"], 0), f"{r['Tohum Sayısı']} tohumlama" if r["Tohum Sayısı"] == r["Tohum Sayısı"] else "")])
+                    ("Açık gün", fmt(r["Açık Gün"], 0), f"{int(r['Tohum Sayısı'])} tohumlama" if r["Tohum Sayısı"] == r["Tohum Sayısı"] else "")])
     yavru = V["h"][V["h"]["Anne Küpe"] == kupe]
     if not yavru.empty:
         st.markdown("#### Yavruları")
@@ -692,10 +755,7 @@ def hayvan_karti(V: dict) -> None:
     if ev.empty:
         st.caption("Bu hayvan için kayıt yok.")
     else:
-        g = ev[["Tarih", "Tür", "Detay", "Değer", "Değer2", "Not"]].copy()
-        g["Tarih"] = g["Tarih"].map(tr_tarih)
-        g.columns = ["Tarih", "İşlem", "Detay", "Süt çekme / kg / yöntem", "Et çekme / şekil", "Not"]
-        df_goster(g)
+        st.markdown(_gecmis_html(ev), unsafe_allow_html=True)
         _duzelt(d, "Olaylar", ev, [("Tarih", "Tarih", "tarih", None), ("Detay", "Detay (boğa / sonuç / ilaç adı / doğum tipi)", "metin", None),
                                    ("Değer", "Süt çekme (gün) · kg · yöntem", "metin", None), ("Değer2", "Et çekme (gün) · doğum şekli", "metin", None),
                                    ("Not", "Not", "metin", None)], "olay",
@@ -746,13 +806,13 @@ def suru(V: dict) -> None:
         if t.empty:
             st.info("Henüz hayvan yok. Yan sekmeden ekleyin.")
         else:
-            c = st.columns(4)
+            q = st.text_input("Ara", placeholder="Küpe, sırt no ya da ad yazın", label_visibility="collapsed")
+            c = st.expander("Filtrele").columns(4)
             fd = c[0].selectbox("Durum", ["Sürüde", "Hepsi"] + [x for x in ("Satıldı", "Öldü", "Kesildi", "Ayıklandı", "Diğer")])
             fs = c[1].multiselect("Sınıf", logic.SINIFLAR, placeholder="Seçin")
             gr = sorted({g for g in t["Grup"] if g})
             fg = c[2].multiselect("Grup", gr, placeholder="Seçin")
             fu = c[3].multiselect("Üreme", ["Boş", "Tohumlandı", "Gebe", "Gebe (kuruda)", "Kuruda"], placeholder="Seçin")
-            q = st.text_input("Ara (küpe, sırt no, ad)")
             x = t.copy()
             if fd != "Hepsi":
                 x = x[x["Durum"] == fd]
@@ -770,6 +830,7 @@ def suru(V: dict) -> None:
             for kol in ("Beklenen Doğum", "Süt Çekme Bitiş"):
                 goster[kol] = goster[kol].map(lambda v: tr_tarih(v) if isinstance(v, date) else "")
             goster["DIM"] = goster["DIM"].map(lambda v: "" if v is None or v != v else int(v))
+            goster = goster[[k_ for k_ in goster.columns if k_ == "Küpe No" or (goster[k_].astype(str) != "").any()]]  # boş kolon gösterme
             ol = st.dataframe(goster, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key="suru_tablo")
             secim = ol.selection.rows if ol and ol.selection else []
             if secim:
@@ -1131,9 +1192,13 @@ def sut(V: dict) -> None:
                 if sayi(lt, 0) <= 0:
                     st.error("Litreyi yazın.")
                 else:
-                    d.ekle("Tank", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Litre": lt.replace(",", "."), "Fiyat (TL/lt)": fy.replace(",", "."),
-                                     "SHS (bin/ml)": shs.replace(",", "."), "Not": nt, "Kullanıcı": _kim()}])
-                    _bildir_yenile("Kaydedildi.")
+                    kayit = {"ID": yeni_id(), "Tarih": tt.isoformat(), "Litre": lt.replace(",", "."), "Fiyat (TL/lt)": fy.replace(",", "."),
+                                     "SHS (bin/ml)": shs.replace(",", "."), "Not": nt, "Kullanıcı": _kim()}
+                    if _ayni_kayit(d.oku("Tank"), kayit, ["Tarih", "Litre"]):
+                        st.error("Bu tarihte aynı litreyle teslim zaten kayıtlı, tekrar eklenmedi.")
+                    else:
+                        d.ekle("Tank", [kayit])
+                        _bildir_yenile("Kaydedildi.")
         tk = d.oku("Tank")
         if not tk.empty:
             tk = tk.copy()
@@ -1275,9 +1340,13 @@ def yem(V: dict) -> None:
                 elif tt > b:
                     st.error("Tarih ileri bir gün olamaz.")
                 else:
-                    d.ekle("Yem", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Yem": ad.strip(), "Tür": tur, "Miktar": mik.replace(",", "."),
-                                    "Birim": bir, "Tutar": tut.replace(",", ".") if tur == "Alım" else "", "Not": nt, "Kullanıcı": _kim()}])
-                    _bildir_yenile("Kaydedildi.")
+                    kayit = {"ID": yeni_id(), "Tarih": tt.isoformat(), "Yem": ad.strip(), "Tür": tur, "Miktar": mik.replace(",", "."),
+                                    "Birim": bir, "Tutar": tut.replace(",", ".") if tur == "Alım" else "", "Not": nt, "Kullanıcı": _kim()}
+                    if _ayni_kayit(d.oku("Yem"), kayit, ["Tarih", "Yem", "Tür", "Miktar", "Birim", "Tutar"]):
+                        st.error("Aynı yem kaydı bu tarihte zaten var, tekrar eklenmedi.")
+                    else:
+                        d.ekle("Yem", [kayit])
+                        _bildir_yenile("Kaydedildi.")
         if y.empty:
             st.caption("Henüz yem kaydı yok.")
         else:
@@ -1378,10 +1447,14 @@ def tarla(V: dict) -> None:
                 elif tt > b:
                     st.error("Tarih ileri bir gün olamaz.")
                 else:
-                    d.ekle("Tarla Masrafları", [{"ID": yeni_id(), "Tarih": tt.isoformat(), "Kalem": kalem, "Açıklama": ac.strip(),
+                    kayit = {"ID": yeni_id(), "Tarih": tt.isoformat(), "Kalem": kalem, "Açıklama": ac.strip(),
                                                  "Miktar": mik.replace(",", "."), "Birim": bir, "Tutar": tut.replace(",", "."),
-                                                 "Tedarikçi": ted.strip(), "Not": nt.strip(), "Kullanıcı": _kim()}])
-                    _bildir_yenile("Masraf kaydedildi.")
+                                                 "Tedarikçi": ted.strip(), "Not": nt.strip(), "Kullanıcı": _kim()}
+                    if _ayni_kayit(d.oku("Tarla Masrafları"), kayit, ["Tarih", "Kalem", "Açıklama", "Miktar", "Birim", "Tutar"]):
+                        st.error("Aynı masraf bu tarihte zaten var, tekrar eklenmedi.")
+                    else:
+                        d.ekle("Tarla Masrafları", [kayit])
+                        _bildir_yenile("Masraf kaydedildi.")
     with s2:
         m = d.oku("Tarla Masrafları")
         if m.empty:

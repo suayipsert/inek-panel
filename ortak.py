@@ -324,41 +324,76 @@ def css() -> None:
 <style>
 :root {{ --green:{GREEN}; }}
 .stApp {{ background:{BG}; color:{INK}; }}
-.block-container {{ padding-top:1.1rem; padding-bottom:5rem; max-width:1100px; }}
-h1,h2,h3 {{ font-family:Georgia,'Times New Roman',serif; color:{GREEN}; letter-spacing:.2px; }}
-[data-testid=stToolbarActions], [data-testid=stMainMenu], [data-testid=stAppDeployButton], [data-testid=stDecoration] {{ display:none !important; }}
+.block-container {{ padding-top:4rem; padding-bottom:3rem; max-width:1080px; }}
+[data-testid=stHeader] {{ background:{BG}; height:3rem; }}
+h1,h2,h3,h4 {{ color:{GREEN} !important; letter-spacing:-.01em; font-weight:700 !important; }}
+h2 {{ font-size:28px !important; line-height:1.2 !important; padding:0 0 8px !important; }}
+h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:8px; }}
+[data-testid=stToolbarActions], [data-testid=stMainMenu], [data-testid=stAppDeployButton], [data-testid=stDecoration], [data-testid=stElementToolbar] {{ display:none !important; }}
 [data-testid=stSidebar] {{ background:{GREEN}; }}
 [data-testid=stSidebar] * {{ color:#EAF3EC !important; }}
-div.kpigrid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }}
-div.kpigrid .kpi {{ margin:0; }}
-[data-testid=stSidebar] button {{ background:rgba(255,255,255,.12) !important; border:1px solid rgba(255,255,255,.55) !important; }}
+[data-testid=stSidebar] button {{ background:rgba(255,255,255,.10) !important; border:1px solid rgba(255,255,255,.35) !important; }}
 [data-testid=stSidebar] button:hover {{ background:rgba(255,255,255,.22) !important; }}
-[data-testid=stSidebar] [role=radiogroup] label {{ padding:7px 10px; border-radius:8px; }}
-[data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.10); }}
-.kart {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; margin-bottom:10px; }}
-.kpi {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:12px 14px; text-align:left; height:100%; }}
-.kpi .e {{ font-size:12px; color:{INK_SOFT}; text-transform:uppercase; letter-spacing:.6px; }}
-.kpi .d {{ font-size:28px; font-family:Georgia,serif; color:{GREEN}; line-height:1.15; margin-top:2px; }}
-.kpi .a {{ font-size:12px; color:{GRAY}; margin-top:2px; }}
-.rozet {{ display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600; }}
+[data-testid=stSidebar] [role=radiogroup] {{ gap:2px; width:100%; }}
+[data-testid=stSidebar] [role=radiogroup] label {{ padding:10px 12px; border-radius:10px; width:100%; min-height:44px; align-items:center; }}
+[data-testid=stSidebar] [role=radiogroup] label > div:first-of-type:not(:last-of-type) {{ display:none; }}
+[data-testid=stSidebar] [role=radiogroup] label:hover {{ background:rgba(255,255,255,.08); }}
+[data-testid=stSidebar] [role=radiogroup] label:has(input:checked) {{ background:rgba(255,255,255,.18); font-weight:700; }}
+.serit {{ background:{GREEN}; border-radius:18px; padding:18px 20px; margin-bottom:12px; }}
+.serit .ad {{ color:#fff; font-size:26px; font-weight:700; line-height:1.2; }}
+.serit .gun {{ color:#C9DDD0; font-size:14px; margin-top:4px; font-variant-numeric:tabular-nums; }}
+div.kpigrid {{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:8px; }}
+.kpi {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; }}
+.kpi .e {{ font-size:13px; color:{INK_SOFT}; line-height:1.3; }}
+.kpi .d {{ font-size:26px; font-weight:700; color:{GREEN}; line-height:1.2; margin-top:4px; white-space:nowrap; font-variant-numeric:lining-nums tabular-nums; }}
+.kpi .d.uzun {{ font-size:20px; }}
+.kpi .a {{ font-size:13px; color:{INK_SOFT}; margin-top:4px; line-height:1.35; }}
+.rozet {{ display:inline-block; padding:3px 10px; border-radius:99px; font-size:13px; font-weight:600; }}
 .r-kirmizi {{ background:{RED_PALE}; color:{RED}; }}
-.r-sari {{ background:{AMBER_PALE}; color:{AMBER}; }}
+.r-sari {{ background:{AMBER_PALE}; color:#7A5708; }}
 .r-yesil {{ background:{GREEN_PALE}; color:{GREEN}; }}
 .r-mavi {{ background:{BLUE_PALE}; color:{BLUE}; }}
 .r-gri {{ background:#E8ECE8; color:{INK_SOFT}; }}
-.uyari {{ border-left:5px solid {GRAY}; background:{CARD}; border-radius:10px; padding:9px 12px; margin:6px 0; font-size:14px; }}
+.uyari {{ border-left:4px solid {GRAY}; background:{CARD}; border-radius:10px; padding:10px 14px; margin:4px 0; font-size:15px; line-height:1.45; }}
 .uyari.kirmizi {{ border-color:{RED}; }} .uyari.sari {{ border-color:{AMBER}; }} .uyari.yesil {{ border-color:{GREEN_MID}; }}
 .uyari b {{ color:{INK}; }}
-.ipucu {{ color:{INK_SOFT}; font-size:13px; }}
-div[data-testid=stForm] {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px; }}
-.stButton>button, .stFormSubmitButton>button {{ border-radius:10px; font-weight:600; }}
-.stFormSubmitButton>button[kind=primary], .stButton>button[kind=primary] {{ background:{GREEN}; border-color:{GREEN}; }}
-@media (max-width: 640px) {{ .block-container {{ padding-left:.7rem; padding-right:.7rem; }} .kpi .d {{ font-size:23px; }} }}
+.ipucu {{ color:{INK_SOFT}; font-size:14px; }}
+.bilgi {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:12px 16px; background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:14px 16px; }}
+.bilgi span {{ display:block; font-size:13px; color:{INK_SOFT}; }} .bilgi b {{ font-size:15px; overflow-wrap:anywhere; }}
+[data-testid=stExpandSidebarButton] {{ background:{GREEN} !important; border-radius:12px !important; width:auto !important; height:42px !important; padding:0 16px !important; }}
+[data-testid=stExpandSidebarButton] > * {{ display:none !important; }}
+[data-testid=stExpandSidebarButton]::after {{ content:"☰  Menü"; color:#fff; font-size:15px; font-weight:700; }}
+[data-testid=stElementContainer]:has(> [data-testid=stMarkdown] style), [data-testid=stElementContainer]:has(iframe[height="0"]) {{ position:absolute; height:0; overflow:hidden; }}
+.gecmis {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; overflow:hidden; margin-bottom:8px; }}
+.olay {{ display:grid; grid-template-columns:92px 1fr; gap:12px; padding:12px 16px; border-left:4px solid {GRAY}; font-size:15px; line-height:1.4; }}
+.olay + .olay {{ border-top:1px solid {LINE}; }}
+.olay .tarih {{ color:{INK_SOFT}; font-size:14px; font-variant-numeric:tabular-nums; }}
+.olay.kirmizi {{ border-left-color:{RED}; }} .olay.sari {{ border-left-color:{AMBER}; }} .olay.yesil {{ border-left-color:{GREEN_MID}; }} .olay.mavi {{ border-left-color:{BLUE}; }}
+.ozellik > div {{ display:grid; grid-template-columns:1fr auto; gap:0 12px; padding:8px 0; border-bottom:1px solid {LINE}; font-size:15px; }}
+.ozellik b {{ text-align:right; max-width:210px; }} .ozellik i {{ grid-column:1/-1; font-style:normal; font-size:13px; color:{INK_SOFT}; }}
+div[data-testid=stForm] {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; padding:16px; }}
+[data-testid=stExpander] details {{ background:{CARD}; border:1px solid {LINE}; border-radius:14px; }}
+[data-testid=stExpander] .uyari {{ background:{BG}; }}
+.stButton>button, .stFormSubmitButton>button, .stDownloadButton>button {{ border-radius:12px; font-weight:600; min-height:46px; }}
+.st-key-kg_tur [role=radiogroup] {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; width:100%; }}
+.st-key-kg_tur, .st-key-kg_tur [data-testid=stRadio] {{ width:100% !important; }}
+.st-key-kg_tur [role=radiogroup] label {{ background:{CARD}; border:1px solid {LINE}; border-radius:12px; min-height:46px; padding:8px 12px; margin:0; align-items:center; }}
+.st-key-kg_tur [role=radiogroup] label:has(input:checked) {{ background:{GREEN_PALE}; border-color:{GREEN}; font-weight:700; }}
+@media (max-width: 640px) {{
+ .block-container {{ padding-left:14px; padding-right:14px; }}
+ div.kpigrid {{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }}
+ .kpi {{ padding:12px 14px; }} .kpi .d {{ font-size:23px; }} .kpi .d.uzun {{ font-size:19px; }}
+ .st-key-kg_tur [role=radiogroup] {{ grid-template-columns:repeat(2,minmax(0,1fr)); }}
+}}
 </style>""", unsafe_allow_html=True)
 
 
+def ust_serit(ad: str, alt: str) -> None:
+    st.markdown(f"<div class='serit'><div class='ad'>{ad}</div><div class='gun'>{alt}</div></div>", unsafe_allow_html=True)
+
+
 def kpi(baslik: str, deger, alt: str = "") -> str:
-    return f"<div class='kpi'><div class='e'>{baslik}</div><div class='d'>{deger}</div><div class='a'>{alt}</div></div>"
+    return f"<div class='kpi'><div class='e'>{baslik}</div><div class='d{' uzun' if len(str(deger)) > 8 else ''}'>{deger}</div><div class='a'>{alt}</div></div>"
 
 
 def kpi_satiri(ogeler: list[tuple]) -> None:

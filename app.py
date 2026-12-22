@@ -48,6 +48,7 @@ def main() -> None:
     yer = st.empty()  # yer hep ayrılır; mesaj kaybolunca alttaki sekmeler başa dönmesin
     if _m:
         yer.success(_m, icon="✅")
+        st.toast(_m, icon="✅")  # sayfa aşağı kaymışsa da görünsün
     dict(SAYFALAR)[sec](V)
 
 

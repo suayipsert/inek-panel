@@ -81,6 +81,9 @@ def _duzelt(d, sekme: str, df: pd.DataFrame, alanlar: list, anahtar: str, etiket
             for kolon, et, tip, _ in alanlar:
                 v = giris[kolon]
                 if tip == "tarih":
+                    if v is None or v > ortak.bugun():
+                        hata.append(f"{et} boş ya da ileri bir gün olamaz")
+                        continue
                     yeni[kolon] = v.isoformat()
                 elif tip == "sayi":
                     v = str(v).strip().replace(",", ".")
@@ -699,10 +702,12 @@ def hayvan_karti(V: dict) -> None:
     foto = d.foto_oku(kupe)
     if foto:
         st.image(foto, width=260)
+        _foto_sil(d, kupe, "Fotoğrafı sil", "Fotoğraf silindi.")
     boga_foto = d.foto_oku(kupe + BOGA_FOTO_EK)
     if boga_foto:
         with st.expander("Boğa pasaportu (son tohumlama)"):
             st.image(boga_foto, use_container_width=True)
+            _foto_sil(d, kupe + BOGA_FOTO_EK, "Pasaport fotoğrafını sil", "Pasaport fotoğrafı silindi.")
     _boga_karnesi(r)
     sc, ec = r["Süt Çekme Bitiş"], r["Et Çekme Bitiş"]
     if sc is not None and not pd.isna(sc) and sc >= b:
@@ -828,6 +833,14 @@ def hayvan_karti(V: dict) -> None:
                     d.foto_yaz(kupe + ek, b"")
             d.sil("Hayvanlar", "Küpe No", kupe)
             _bildir_yenile(f"{etik.get(kupe, kupe)} silindi.")
+
+
+def _foto_sil(d, anahtar: str, yazi: str, mesaj: str) -> None:
+    with st.popover(yazi):
+        st.write("Fotoğraf silinsin mi? Değiştirmek için silmeniz gerekmez, yenisini yüklemeniz yeter.")
+        if st.button("Evet, sil", key=f"fsil_{anahtar}"):
+            d.foto_yaz(anahtar, b"")
+            _bildir_yenile(mesaj)
 
 
 def _kupe_tasi(d, eski: str, yeni: str) -> None:
@@ -962,17 +975,17 @@ def suru(V: dict) -> None:
                 kupe, sirt, ad, dog, irk_s, cins_s, anne_s = p[:7]
                 dt = tarih_oku(dog) if dog else None
                 if not kupe:
-                    hatalar.append(f"{i}. satır: hayvanın kendi küpe numarası okunamadı, satırın başına yazın" + (f" (anne {anne_s})" if anne_s else ""))
+                    hatalar.append(f"Satır {i}: hayvanın kendi küpe numarası okunamadı, satırın başına yazın" + (f" (anne {anne_s})" if anne_s else ""))
                 elif len(kupe.split()) > 1:
-                    hatalar.append(f"{i}. satır: küpe no boşluk içeremez ({kupe}). Alanları virgülle ayırın: küpe no, sırt no, ad, doğum tarihi")
+                    hatalar.append(f"Satır {i}: küpe no boşluk içeremez ({kupe}). Alanları virgülle ayırın: küpe no, sırt no, ad, doğum tarihi")
                 elif kupe in mevcut or kupe in goru:
-                    hatalar.append(f"{i}. satır: {kupe} zaten kayıtlı / listede iki kez")
+                    hatalar.append(f"Satır {i}: {kupe} zaten kayıtlı / listede iki kez")
                 elif dog and not dt:
-                    hatalar.append(f"{i}. satır: doğum tarihi okunamadı ({dog})")
+                    hatalar.append(f"Satır {i}: doğum tarihi okunamadı ({dog})")
                 elif pasaport.kupe_supheli(kupe) or pasaport.kupe_supheli(anne_s):
-                    hatalar.append(f"{i}. satır: küpe TR + 12 rakam olmalı, eksik ya da fazla okunmuş ({kupe}{' / anne ' + anne_s if anne_s else ''})")
+                    hatalar.append(f"Satır {i}: küpe TR + 12 rakam olmalı, eksik ya da fazla okunmuş ({kupe}{' / anne ' + anne_s if anne_s else ''})")
                 elif cins_s and cins_s not in ("Dişi", "Erkek"):
-                    hatalar.append(f"{i}. satır: cinsiyet Dişi ya da Erkek olmalı ({cins_s})")
+                    hatalar.append(f"Satır {i}: cinsiyet Dişi ya da Erkek olmalı ({cins_s})")
                 else:
                     goru.add(kupe)
                     cins_h = cins_s or cins
@@ -1366,7 +1379,7 @@ def saglik(V: dict) -> None:
 def yem(V: dict) -> None:
     d, b = V["d"], V["b"]
     st.markdown("## Yem")
-    s1, s2, s3 = st.tabs(["Stok", "Rasyon ve günlük maliyet", "Alım geçmişi"])
+    s1, s2, s3 = st.tabs(["Stok", "Rasyon ve günlük maliyet", "Geçmiş / düzelt"])
     y = d.oku("Yem")
     with s1:
         with st.form("yem_hareket", clear_on_submit=True):
@@ -1459,9 +1472,9 @@ def yem(V: dict) -> None:
             f.update_layout(title="Aylık yem alımı (TL)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
             f.update_xaxes(type="category")
             st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
-            _duzelt(d, "Yem", y, [("Tarih", "Tarih", "tarih", None), ("Yem", "Yem adı", "metin", None), ("Miktar", "Miktar", "sayi", None),
-                                  ("Birim", "Birim (kg, ton, balya...)", "metin", None), ("Tutar", "Tutar (TL)", "sayi", None), ("Not", "Not", "metin", None)],
-                    "yem", lambda r: f"{tr_tarih(r['Tarih'])} · {r['Tür']} · {r['Yem']} · {r['Miktar']}")
+        _duzelt(d, "Yem", y, [("Tarih", "Tarih", "tarih", None), ("Tür", "İşlem", "sec", ["Alım", "Kullanım"]), ("Yem", "Yem adı", "metin", None), ("Miktar", "Miktar", "sayi", None),
+                              ("Birim", "Birim (kg, ton, balya...)", "metin", None), ("Tutar", "Tutar (TL)", "sayi", None), ("Not", "Not", "metin", None)],
+                "yem", lambda r: f"{tr_tarih(r['Tarih'])} · {r['Tür']} · {r['Yem']} · {r['Miktar']}")
 
 
 # =====================================================================  TARLA MASRAFLARI
@@ -1740,3 +1753,24 @@ def ayarlar_sayfasi(V: dict) -> None:
             if st.button("Tamam, kaydettim"):
                 st.session_state.pop("_gecici")
                 st.rerun()
+        gorunen = [k for k in u["Kullanıcı"] if k.lower() not in gizli]
+        with st.expander("Kullanıcıyı düzelt / sil"):
+            sec = st.selectbox("Kullanıcı", gorunen, index=None, placeholder="Seçin", key="kul_dz")
+            if sec:
+                r = u[u["Kullanıcı"] == sec].iloc[0]
+                ben = sec.lower() == str(kul).lower()
+                with st.form(f"kul_dz_{sec}"):
+                    ad_y = st.text_input("Görünen ad", r["Ad"])
+                    roller = ["kullanici", "yonetici"]
+                    rol_y = st.selectbox("Rol", roller, index=roller.index(r["Rol"]) if r["Rol"] in roller else 0, disabled=ben)
+                    c = st.columns(2)
+                    kaydet = c[0].form_submit_button("Değişikliği kaydet", type="primary", use_container_width=True)
+                    sil = c[1].form_submit_button("Kullanıcıyı sil", use_container_width=True, disabled=ben)
+                if ben:
+                    st.caption("Kendi hesabınızı silemez, rolünüzü değiştiremezsiniz.")
+                if kaydet:
+                    d.guncelle("Kullanıcılar", "Kullanıcı", sec, {"Ad": ad_y.strip() or sec.capitalize(), "Rol": r["Rol"] if ben else rol_y})
+                    _bildir_yenile("Kullanıcı düzeltildi.")
+                if sil and not ben:
+                    d.sil("Kullanıcılar", "Kullanıcı", sec)
+                    _bildir_yenile(f"{sec} silindi. Girdiği kayıtlar durur, artık giriş yapamaz.")

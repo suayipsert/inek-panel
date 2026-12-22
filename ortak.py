@@ -102,6 +102,8 @@ def kullanicilari_tohumla() -> None:
     d = depo()
     d.on_yukle(["Kullanıcılar"])
     mevcut = d.oku("Kullanıcılar")
+    if len(mevcut):  # silinen kullanıcı ilk şifresiyle geri gelmesin
+        return
     try:
         ilk = dict(st.secrets.get("ilk_kullanicilar", {}))
         yon = [str(x).lower() for x in st.secrets["farm"].get("yoneticiler", [])]

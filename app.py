@@ -4,7 +4,7 @@ import streamlit as st
 import ortak
 import sayfalar
 
-st.set_page_config(page_title="Sürü Takip", page_icon="🐄", layout="wide", initial_sidebar_state="auto")
+st.set_page_config(page_title=ortak.ciftlik_adi(), page_icon=f"static/{ortak.ikon_adi()}-180.png", layout="wide", initial_sidebar_state="auto")
 
 SAYFALAR = [
     ("Genel Bakış", sayfalar.genel_bakis),

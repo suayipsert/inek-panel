@@ -1237,7 +1237,12 @@ def sut(V: dict) -> None:
                         d.degistir_hepsi("Süt", pd.concat([kalan, pd.DataFrame(yeni, columns=SEKMELER["Süt"])], ignore_index=True))
                     elif yeni:
                         d.ekle("Süt", yeni)
-                    _bildir_yenile(f"{tr_tarih(tarih)} süt kaydı kaydedildi ({len(yeni)} inek).")
+                    if not yeni and not varsa:
+                        st.error("Hiç litre yazmadınız, kayıt yapılmadı.")
+                    elif not yeni:
+                        _bildir_yenile(f"{tr_tarih(tarih)} süt kaydı silindi.")
+                    else:
+                        _bildir_yenile(f"{tr_tarih(tarih)} süt kaydı kaydedildi ({len(yeni)} inek).")
     with s2:
         with st.form("tank", clear_on_submit=True):
             c = st.columns(2)

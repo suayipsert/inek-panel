@@ -38,6 +38,12 @@ def ciftlik_adi() -> str:
         return os.environ.get("INEK_AD", "Çiftlik Paneli")
 
 
+def ikon_adi() -> str:
+    """static/ içindeki simge dosyasının ön adı (çiftliğe göre)."""
+    ad = ciftlik_adi().lower().replace("ö", "o")
+    return "tezel" if ad.startswith("tezel") else "ozen" if ad.startswith("ozen") or ad.startswith("özen") else "ciftlik"
+
+
 def depo() -> store.SheetsDepo | store.YerelDepo:
     # Depo nesnesi süreç boyunca önbellekte kalır; kod güncellenince eski sınıfın nesnesi kalmasın diye store.py sürümü anahtardır.
     return _depo_olustur(store.SURUM)
@@ -443,6 +449,11 @@ def turkce_ceviri() -> None:
           "if(!l||!window.matchMedia('(max-width: 768px)').matches)return;"
           "setTimeout(function(){var b=document.querySelector('[data-testid=stSidebarCollapseButton] button,[data-testid=stSidebar] button[data-testid=stBaseButton-headerNoPadding]');if(b)b.click();},350);},true);"
           "})();"
+          # telefonda "Ana Ekrana Ekle" için simge ve ad (uygulamanın ve dış çerçevenin başlığına)
+          "try{var tb=location.href.split(/[?#]/)[0];if(tb.slice(-1)!='/')tb+='/';[document,window.parent.document].forEach(function(d){"
+          "if(d.getElementById('trc-ikon'))return;d.querySelectorAll('link[rel^=apple-touch-icon]').forEach(function(x){x.remove();});"
+          "var l=d.createElement('link');l.id='trc-ikon';l.rel='apple-touch-icon';l.setAttribute('sizes','180x180');l.href=tb+'app/static/" + ikon_adi() + "-180.png';d.head.appendChild(l);"
+          "var m=d.createElement('meta');m.name='apple-mobile-web-app-title';m.content=" + json.dumps(ciftlik_adi().replace(" Çiftliği", "")) + ";d.head.appendChild(m);});}catch(e){}"
           # Streamlit barındırma simgeleri (kırmızı taç, 'Created by') uygulamanın dışındaki çerçevede durur
           "try{var h=window.parent.document;if(window.parent!==window&&!h.getElementById('trc-gizle')){var c=h.createElement('style');c.id='trc-gizle';"
           "c.textContent='[class*=_viewerBadge_],[class*=_profileContainer_]{display:none !important}';"

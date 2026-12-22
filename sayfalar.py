@@ -816,7 +816,7 @@ def hayvan_karti(V: dict) -> None:
             st.write(f"Çıkış: {h['Çıkış Nedeni']} · {tr_tarih(h['Çıkış Tarihi'])} · {h['Çıkış Notu']}")
             if st.button("Sürüye geri al"):
                 d.guncelle("Hayvanlar", "Küpe No", kupe, {"Durum": "Sürüde", "Çıkış Tarihi": "", "Çıkış Nedeni": "", "Çıkış Notu": ""})
-                st.rerun()
+                _bildir_yenile("Hayvan sürüye geri alındı.")
 
 
     with st.expander("Yanlış eklenen hayvanı sil"):
@@ -1573,13 +1573,15 @@ def tarla(V: dict) -> None:
                 if kaydet:
                     if sayi(tu, 0) <= 0:
                         st.error("Tutarı yazın.")
+                    elif dt > b:
+                        st.error("Tarih ileri bir gün olamaz.")
                     else:
                         d.guncelle("Tarla Masrafları", "ID", sec, {"Tarih": dt.isoformat(), "Kalem": kk, "Açıklama": ac, "Miktar": mk.replace(",", "."),
                                                                   "Birim": br, "Tutar": tu.replace(",", ".")})
-                        st.rerun()
+                        _bildir_yenile("Masraf düzeltildi.")
                 if sil:
                     d.sil("Tarla Masrafları", "ID", sec)
-                    st.rerun()
+                    _bildir_yenile("Masraf silindi.")
 
 
 # =====================================================================  RAPORLAR

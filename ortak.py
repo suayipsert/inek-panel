@@ -273,6 +273,49 @@ def _giris_ekrani() -> None:
             st.rerun()
 
 
+    with orta, st.expander("Şifremi unuttum"):
+        with st.form("unuttum"):
+            ad = st.text_input("Kullanıcı adınız", key="unuttum_ad")
+            iste = st.form_submit_button("Yeni şifre iste", use_container_width=True)
+        if iste:
+            if not ad.strip():
+                st.error("Kullanıcı adınızı yazın.")
+            else:
+                sifre_iste(ad)
+                # kullanıcı var mı yok mu belli edilmez
+                st.success("İsteğiniz yöneticiye iletildi. Yeni şifreniz size gönderilecek; acelesi varsa arayın.")
+
+
+SIFRE_ISTEK = "sifre_istek:"   # Ayarlar sekmesinde bekleyen şifre isteği anahtarının başı
+
+
+def sifre_iste(kullanici: str) -> None:
+    u = kullanici_bul(kullanici.strip().lower())
+    if u is None:
+        return
+    d, anahtar = depo(), SIFRE_ISTEK + u["Kullanıcı"]
+    if not (d.oku("Ayarlar")["Anahtar"] == anahtar).any():  # bekleyen istek varken tekrar yazılmaz
+        d.ekle("Ayarlar", [{"Anahtar": anahtar, "Değer": bugun().isoformat()}])
+
+
+def sifre_istekleri() -> list[str]:
+    a = depo().oku("Ayarlar")["Anahtar"]
+    return [k[len(SIFRE_ISTEK):] for k in a if k.startswith(SIFRE_ISTEK)]
+
+
+def yeni_sifre_ver(kullanici: str) -> str:
+    """Kullanıcıya geçici şifre yazar, bekleyen isteğini kapatır, şifreyi döndürür."""
+    gs, tuz, d = gecici_sifre(), yeni_tuz(), depo()
+    d.guncelle("Kullanıcılar", "Kullanıcı", kullanici, {"Tuz": tuz, "Özet": _ozet(gs, tuz), "Değiştirmeli": "1"})
+    if kullanici in sifre_istekleri():
+        d.sil("Ayarlar", "Anahtar", SIFRE_ISTEK + kullanici)
+    return gs
+
+
+def panel_linki() -> str:
+    return f"https://{ikon_adi()}-ciftligi.streamlit.app/~/+/"
+
+
 def _zorunlu_degisim_ekrani() -> None:
     css()
     kul = st.session_state["zorunlu"]

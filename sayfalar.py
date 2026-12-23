@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import io
 import re
+from urllib.parse import quote
 from datetime import date, timedelta
 
 import pandas as pd
@@ -188,6 +189,7 @@ def genel_bakis(V: dict) -> None:
     d, t, b = V["d"], V["t"], V["b"]
     k = logic.gostergeler(t, V["o"], V["h"], V["s"], b)
     ortak.ust_serit(ortak.ciftlik_adi(), "Süt sığırcılığı · Sürü takip paneli")
+    _sifre_istekleri()
     if k["toplam"] == 0:
         st.info("Henüz hayvan kaydı yok. **Sürü** sayfasından hayvanları ekleyerek başlayın.")
         return
@@ -229,6 +231,34 @@ def genel_bakis(V: dict) -> None:
         _suru_durumu(V)
     with t3:
         _ajanda(V)
+
+
+def _gecici_goster() -> None:
+    """Yeni verilen geçici şifreyi bir kez gösterir; WhatsApp'a hazır mesajla açılır."""
+    if "_gecici" not in st.session_state:
+        return
+    ad, gs = st.session_state["_gecici"]
+    st.success(f"**{ad}** için geçici şifre (bir kez gösterilir, girişte kendi şifresini belirler):")
+    st.code(gs)
+    mesaj = (f"{ortak.ciftlik_adi()} paneli\nLink: {ortak.panel_linki()}\nKullanıcı adı: {ad}\nGeçici şifre: {gs}\n"
+             "Girince kendi şifreni belirlemeni isteyecek.")
+    st.link_button("WhatsApp'tan gönder", "https://wa.me/?text=" + quote(mesaj), type="primary", use_container_width=True)
+    if st.button("Tamam, gönderdim", use_container_width=True):
+        st.session_state.pop("_gecici")
+        st.rerun()
+
+
+def _sifre_istekleri() -> None:
+    """Sistem yöneticisine, 'Şifremi unuttum' diyen kullanıcıları gösterir."""
+    if not ortak.sistem_yoneticisi():
+        return
+    for kul in ortak.sifre_istekleri():
+        with st.container(border=True):
+            st.markdown(f"**{html.escape(kul)}** şifresini unutmuş, yeni şifre istiyor.")
+            if st.button("Yeni şifre ver", key=f"sifre_ver_{kul}", type="primary", use_container_width=True):
+                st.session_state["_gecici"] = (kul, ortak.yeni_sifre_ver(kul))
+                st.rerun()
+    _gecici_goster()
 
 
 def _is_bandi_html(U: list[dict]) -> str:
@@ -1836,7 +1866,9 @@ def ayarlar_sayfasi(V: dict) -> None:
                 if bad:
                     st.error("Sayı olmalı: " + "; ".join(bad))
                 else:
-                    d.degistir_hepsi("Ayarlar", pd.DataFrame([{"Anahtar": k, "Değer": v} for k, v in yeni.items()]))
+                    eski = d.oku("Ayarlar")
+                    istek = eski[eski["Anahtar"].str.startswith(ortak.SIFRE_ISTEK)]  # bekleyen şifre istekleri silinmesin
+                    d.degistir_hepsi("Ayarlar", pd.concat([pd.DataFrame([{"Anahtar": k, "Değer": v} for k, v in yeni.items()]), istek], ignore_index=True))
                     _bildir_yenile("Kaydedildi.")
     with sek[2]:
         u = d.oku("Kullanıcılar", taze=True)
@@ -1855,21 +1887,14 @@ def ayarlar_sayfasi(V: dict) -> None:
                 elif ad in gizli:
                     st.error("Bu kullanıcı adı kullanılamaz.")
                 else:
-                    gs = ortak.gecici_sifre()
-                    tuz = ortak.yeni_tuz()
                     if (u["Kullanıcı"] == ad).any():
-                        d.guncelle("Kullanıcılar", "Kullanıcı", ad, {"Tuz": tuz, "Özet": ortak._ozet(gs, tuz), "Değiştirmeli": "1"})
+                        gs = ortak.yeni_sifre_ver(ad)
                     else:
+                        gs, tuz = ortak.gecici_sifre(), ortak.yeni_tuz()
                         d.ekle("Kullanıcılar", [{"Kullanıcı": ad, "Ad": gad.strip() or ad.capitalize(), "Tuz": tuz, "Özet": ortak._ozet(gs, tuz),
                                                  "Değiştirmeli": "1", "Rol": rol}])
                     st.session_state["_gecici"] = (ad, gs)
-        if "_gecici" in st.session_state:
-            ad, gs = st.session_state["_gecici"]
-            st.success(f"**{ad}** için geçici şifre (bir kez gösterilir, ilk girişte değiştirilecek):")
-            st.code(gs)
-            if st.button("Tamam, kaydettim"):
-                st.session_state.pop("_gecici")
-                st.rerun()
+        _gecici_goster()
         gorunen = [k for k in u["Kullanıcı"] if k.lower() not in gizli]
         with st.expander("Kullanıcıyı düzelt / sil"):
             sec = st.selectbox("Kullanıcı", gorunen, index=None, placeholder="Seçin", key="kul_dz")

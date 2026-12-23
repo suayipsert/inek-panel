@@ -6,9 +6,14 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets as _secrets
+import smtplib
+import ssl
 import time
 from datetime import date
+from email.message import EmailMessage
+from email.utils import formataddr
 
 import pandas as pd
 import streamlit as st
@@ -252,6 +257,8 @@ def _giris_ekrani() -> None:
     css()
     _baslik_blok("Sürü Takip Paneli")
     _, orta, _ = st.columns([1, 2, 1])
+    if st.session_state.pop("sifre_yenilendi", False):
+        orta.success("Şifreniz yenilendi. Yeni şifrenizle giriş yapın.")
     with orta, st.container(border=True):
         with st.form("giris"):
             kul = st.text_input("Kullanıcı adı")
@@ -273,7 +280,13 @@ def _giris_ekrani() -> None:
             st.rerun()
 
 
-    with orta, st.expander("Şifremi unuttum"):
+    with orta, st.expander("Şifremi unuttum", expanded="unuttum_kul" in st.session_state):
+        _unuttum_formu()
+
+
+def _unuttum_formu() -> None:
+    kul = st.session_state.get("unuttum_kul")
+    if not kul:
         with st.form("unuttum"):
             ad = st.text_input("Kullanıcı adınız", key="unuttum_ad")
             iste = st.form_submit_button("Yeni şifre iste", use_container_width=True)
@@ -281,9 +294,110 @@ def _giris_ekrani() -> None:
             if not ad.strip():
                 st.error("Kullanıcı adınızı yazın.")
             else:
-                sifre_iste(ad)
-                # kullanıcı var mı yok mu belli edilmez
-                st.success("İsteğiniz yöneticiye iletildi. Yeni şifreniz size gönderilecek; acelesi varsa arayın.")
+                kod_iste(ad)
+                st.session_state["unuttum_kul"] = ad.strip().lower()
+                st.rerun()
+        return
+    # kullanıcı var mı, e-postası kayıtlı mı belli edilmez
+    st.success("Kayıtlı e-postanız varsa 6 haneli kod gönderildi, 10 dakika geçerli. Gelmezse gereksiz (spam) klasörüne bakın.")
+    st.caption("Kayıtlı e-postanız yoksa isteğiniz yöneticiye iletildi, yeni şifreniz size gönderilecek.")
+    with st.form("unuttum_kod"):
+        kod = st.text_input("E-postaya gelen kod", max_chars=6, autocomplete="one-time-code")
+        y1 = st.text_input("Yeni şifre (en az 8 karakter, harf ve rakam)", type="password")
+        y2 = st.text_input("Yeni şifre (tekrar)", type="password")
+        tamam = st.form_submit_button("Şifremi yenile", type="primary", use_container_width=True)
+    if tamam:
+        if y1 != y2:
+            st.error("Yeni şifreler aynı değil.")
+        elif sifre_sorunu(y1, kul):
+            st.error(sifre_sorunu(y1, kul))
+        else:
+            sorun = kodla_yenile(kul, kod, y1)
+            if sorun:
+                st.error(sorun)
+            else:
+                st.session_state.pop("unuttum_kul", None)
+                st.session_state["sifre_yenilendi"] = True
+                st.rerun()
+    if st.button("Geri dön", use_container_width=True):
+        st.session_state.pop("unuttum_kul", None)
+        st.rerun()
+
+
+# ------------------------------------------------------- e-postaya kod gönderme
+KOD_SURE, KOD_HAK, KOD_SAATLIK = 600, 5, 3
+_KODLAR: dict[str, dict] = {}            # kullanıcı -> {ozet, bitis, hak}; yalnız bellekte durur
+_KOD_GONDERIM: dict[str, list[float]] = {}
+
+
+def _posta_ayari() -> dict | None:
+    """Gizli ayarlardaki [eposta] adres / sifre (Gmail uygulama şifresi). Yoksa None."""
+    try:
+        a = st.secrets["eposta"]
+        return {"adres": str(a["adres"]).strip(), "sifre": str(a["sifre"]).replace(" ", "")}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def eposta_gecerli(e: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[A-Za-z]{2,}", e))
+
+
+def _epostasi(kullanici: str) -> str:
+    u = kullanici_bul(kullanici)
+    return "" if u is None else str(u["E-posta"]).strip()
+
+
+def _posta_gonder(alici: str, konu: str, metin: str) -> None:
+    ayar = _posta_ayari()
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = formataddr((f"{ciftlik_adi()} Paneli", ayar["adres"])), alici, konu
+    m.set_content(metin)
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15, context=ssl.create_default_context()) as sm:
+        sm.login(ayar["adres"], ayar["sifre"])
+        sm.send_message(m)
+
+
+def kod_iste(kullanici: str) -> None:
+    """E-postası kayıtlı kullanıcıya kod gönderir; gönderilemiyorsa istek yöneticiye düşer."""
+    u = kullanici_bul(kullanici)
+    if u is None:
+        return
+    kul, alici = u["Kullanıcı"], str(u["E-posta"]).strip()
+    if not _posta_ayari() or not eposta_gecerli(alici):
+        sifre_iste(kul)
+        return
+    son = [x for x in _KOD_GONDERIM.get(kul, []) if time.time() - x < 3600]
+    if len(son) >= KOD_SAATLIK:
+        return
+    kod = f"{_secrets.randbelow(1_000_000):06d}"
+    try:
+        _posta_gonder(alici, f"{ciftlik_adi()} paneli şifre kodu: {kod}",
+                      f"Şifre yenileme kodunuz: {kod}\n\n10 dakika geçerlidir. Kodu kimseyle paylaşmayın.\n"
+                      f"Bu isteği siz yapmadıysanız bu mesajı silin, şifreniz değişmez.\n\n{panel_linki()}")
+    except Exception:  # noqa: BLE001  — mail gitmezse kullanıcı ortada kalmasın
+        sifre_iste(kul)
+        return
+    _KOD_GONDERIM[kul] = son + [time.time()]
+    _KODLAR[kul] = {"ozet": hashlib.sha256(kod.encode()).hexdigest(), "bitis": time.time() + KOD_SURE, "hak": KOD_HAK}
+
+
+def kodla_yenile(kullanici: str, kod: str, yeni: str) -> str:
+    """Kod doğruysa şifreyi değiştirir. Sorun varsa açıklamasını, yoksa boş yazı döndürür."""
+    kul = kullanici.strip().lower()
+    k = _KODLAR.get(kul)
+    if not k or time.time() > k["bitis"] or k["hak"] <= 0:
+        _KODLAR.pop(kul, None)
+        return "Kod yanlış ya da süresi dolmuş. Geri dönüp yeni kod isteyin."
+    if not hmac.compare_digest(hashlib.sha256(kod.strip().encode()).hexdigest(), k["ozet"]):
+        k["hak"] -= 1
+        return "Kod yanlış ya da süresi dolmuş."
+    _KODLAR.pop(kul, None)
+    sifre_degistir(kul, yeni)
+    _DENEME.pop(kul, None)
+    if kul in sifre_istekleri():
+        depo().sil("Ayarlar", "Anahtar", SIFRE_ISTEK + kul)
+    return ""
 
 
 SIFRE_ISTEK = "sifre_istek:"   # Ayarlar sekmesinde bekleyen şifre isteği anahtarının başı
@@ -326,6 +440,7 @@ def _zorunlu_degisim_ekrani() -> None:
         with st.form("zorunlu_form"):
             y1 = st.text_input("Yeni şifre (en az 8 karakter, harf ve rakam)", type="password")
             y2 = st.text_input("Yeni şifre (tekrar)", type="password")
+            ep = st.text_input("E-posta (şifrenizi unutursanız kod buraya gelir)", value=_epostasi(kul), autocomplete="email")
             ok = st.form_submit_button("Şifremi Kaydet ve Gir", use_container_width=True)
     if ok:
         u = kullanici_bul(kul)
@@ -336,8 +451,12 @@ def _zorunlu_degisim_ekrani() -> None:
             st.error(sorun)
         elif hmac.compare_digest(_ozet(y1, u["Tuz"]), u["Özet"]):
             st.error("Yeni şifre geçici şifreyle aynı olamaz.")
+        elif ep.strip() and not eposta_gecerli(ep.strip()):
+            st.error("E-posta adresi hatalı görünüyor. Düzeltin ya da boş bırakın.")
         else:
             sifre_degistir(kul, y1)
+            if ep.strip() != _epostasi(kul):
+                depo().guncelle("Kullanıcılar", "Kullanıcı", kul, {"E-posta": ep.strip()})
             u = kullanici_bul(kul)
             st.session_state.pop("zorunlu", None)
             _oturum_ac(u)

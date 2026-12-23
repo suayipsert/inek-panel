@@ -1834,7 +1834,7 @@ def ayarlar_sayfasi(V: dict) -> None:
     st.markdown("## Ayarlar")
     kul = st.session_state.get("kullanici", "")
     yonetici = st.session_state.get("rol") == "yonetici"
-    sek = st.tabs(["Şifremi değiştir"] + (["Hesaplama ayarları", "Kullanıcılar"] if yonetici else []))
+    sek = st.tabs(["Şifre ve e-posta"] + (["Hesaplama ayarları", "Kullanıcılar"] if yonetici else []))
     with sek[0]:
         with st.form("sifre"):
             e = st.text_input("Şimdiki şifre", type="password")
@@ -1851,6 +1851,20 @@ def ayarlar_sayfasi(V: dict) -> None:
                 else:
                     ortak.sifre_degistir(kul, y1)
                     st.success("Şifreniz değişti.")
+        kayitli = ortak._epostasi(kul)
+        with st.form("eposta"):
+            st.markdown("**E-postam**")
+            st.caption("Şifrenizi unutursanız yenileme kodu bu adrese gelir.")
+            ep = st.text_input("E-posta adresi", value=kayitli, autocomplete="email")
+            es = st.text_input("Şifreniz", type="password", key="ep_sifre")
+            if st.form_submit_button("E-postayı kaydet", use_container_width=True):
+                if ep.strip() and not ortak.eposta_gecerli(ep.strip()):
+                    st.error("E-posta adresi hatalı görünüyor.")
+                elif ortak.giris_dene(kul, es)[0] != "tamam":
+                    st.error("Şifre yanlış, e-posta kaydedilmedi.")
+                else:
+                    d.guncelle("Kullanıcılar", "Kullanıcı", kul, {"E-posta": ep.strip()})
+                    _bildir_yenile("E-posta kaydedildi.")
     if not yonetici:
         return
     with sek[1]:
@@ -1903,6 +1917,7 @@ def ayarlar_sayfasi(V: dict) -> None:
                 ben = sec.lower() == str(kul).lower()
                 with st.form(f"kul_dz_{sec}"):
                     ad_y = st.text_input("Görünen ad", r["Ad"])
+                    ep_y = st.text_input("E-posta", r["E-posta"])
                     roller = ["kullanici", "yonetici"]
                     rol_y = st.selectbox("Rol", roller, index=roller.index(r["Rol"]) if r["Rol"] in roller else 0, disabled=ben)
                     c = st.columns(2)
@@ -1910,8 +1925,10 @@ def ayarlar_sayfasi(V: dict) -> None:
                     sil = c[1].form_submit_button("Kullanıcıyı sil", use_container_width=True, disabled=ben)
                 if ben:
                     st.caption("Kendi hesabınızı silemez, rolünüzü değiştiremezsiniz.")
-                if kaydet:
-                    d.guncelle("Kullanıcılar", "Kullanıcı", sec, {"Ad": ad_y.strip() or sec.capitalize(), "Rol": r["Rol"] if ben else rol_y})
+                if kaydet and ep_y.strip() and not ortak.eposta_gecerli(ep_y.strip()):
+                    st.error("E-posta adresi hatalı görünüyor.")
+                elif kaydet:
+                    d.guncelle("Kullanıcılar", "Kullanıcı", sec, {"E-posta": ep_y.strip(), "Ad": ad_y.strip() or sec.capitalize(), "Rol": r["Rol"] if ben else rol_y})
                     _bildir_yenile("Kullanıcı düzeltildi.")
                 if sil and not ben:
                     d.sil("Kullanıcılar", "Kullanıcı", sec)

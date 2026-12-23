@@ -32,7 +32,7 @@ SEKMELER = {
     "İlaçlar": ["ID", "Ad", "Tür", "Süt Çekme (gün)", "Et Çekme (gün)", "Not"],
     "Aşı Programı": ["ID", "Ad", "Kimlere", "Tekrar (gün)", "İlk Uygulama (gün)", "Not"],
     "Ayarlar": ["Anahtar", "Değer"],
-    "Kullanıcılar": ["Kullanıcı", "Ad", "Tuz", "Özet", "Değiştirmeli", "Rol"],
+    "Kullanıcılar": ["Kullanıcı", "Ad", "Tuz", "Özet", "Değiştirmeli", "Rol", "E-posta"],
 }
 
 

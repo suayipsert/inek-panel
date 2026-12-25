@@ -851,7 +851,7 @@ def hayvan_karti(V: dict) -> None:
         yuzde = max(2, min(100, round(100 * gun / max(1, gun + kalan))))
         gebelik = (f"<div class='hk-gebe'><div><span>Gebeliğin</span><b>{gun}. günü</b></div><div><span>Doğuma</span><b>{f'{kalan} gün' if kalan >= 0 else f'{-kalan} gün geçti'}</b></div>"
                    f"<div class='hk-cubuk'><i style='width:{yuzde}%'></i></div></div>")
-    st.markdown(f"<div class='hk-ust'><div class='hk-bas'><div><b class='hk-ad'>{html.escape(str(ad))}</b>" + (f"<span class='hk-kupe'>{html.escape(kupe)}</span>" if ad != kupe else "") +
+    st.markdown(f"<div class='hk-ust'><div class='hk-bas'><div><b class='hk-ad{'' if str(ad).isalpha() else ' no'}'>{html.escape(str(ad))}</b>" + (f"<span class='hk-kupe'>{html.escape(kupe)}</span>" if ad != kupe else "") +
                 f"<span class='hk-alt'>{html.escape(alt)}</span><div class='hk-roz'>{roz}</div></div>{resim}</div>{gebelik}</div>", unsafe_allow_html=True)
     _kart_foto(d, kupe, etik.get(kupe, kupe), bool(foto))
     boga_foto = d.foto_oku(kupe + BOGA_FOTO_EK)
@@ -888,10 +888,11 @@ def hayvan_karti(V: dict) -> None:
         dog = [x for i, x in enumerate(dog) if i == 0 or (x - dog[i - 1]).days > 200]  # aynı doğumun olayı ve yavrusu bir sayılır
         ara = [(y_ - x_).days for x_, y_ in zip(dog, dog[1:])]
         dt_ = tarih_oku(h["Doğum Tarihi"])
+        kuru_t = evs[evs["Tür"] == "Kuruya Çıkarma"]["_t"].max() if "kuru" in str(r["Üreme"]).lower() else None
         ozet = [("Son doğum", tr_tarih(r["Son Doğum"]) or (tr_tarih(dog[-1]) if dog else "–"), f"{fmt(r['DIM'], 0)} gündür sağılıyor" if dolu(r["DIM"]) else ""),
                     ("Son tohumlama", tr_tarih(r["Son Tohumlama"]) or "–", str(r["Boğa/Sperma"] or "")),
                     ("Beklenen doğum", tr_tarih(r["Beklenen Doğum"]) or "–", "" if gebe else "tuttuysa"),
-                    ("Kuruya çıkış", tr_tarih(r["Kuruya Çıkış"]) or "–", "kuruda" if "kuru" in str(r["Üreme"]).lower() else ""),
+                    ("Kuruya çıktı", tr_tarih(kuru_t), "") if kuru_t else ("Kuruya çıkacak", tr_tarih(r["Kuruya Çıkış"]) or "–", ""),
                     ("Gebelik kontrolü", tr_tarih(r["Kontrol"]) or "–", "gebe" if gebe else "boş"),
                     ("Doğum sayısı", str(len(dog)) if dog else "–", f"ilk doğum yaşı {fmt((dog[0] - dt_).days / 30.4, 0)} ay" if dog and dt_ else ""),
                     ("Doğum aralığı", f"{fmt(sum(ara) / len(ara), 0)} gün" if ara else "–", "ortalama" if ara else ""),

@@ -538,6 +538,7 @@ h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:
 .hk-ust {{ background:linear-gradient(140deg,#16382A 0%,{GREEN} 55%,#2F6549 100%); border-radius:20px; padding:18px; margin:4px 0 14px; box-shadow:0 8px 24px rgba(22,56,42,.22); border-bottom:4px solid {GOLD}; }}
 .hk-bas {{ display:flex; gap:14px; align-items:flex-start; justify-content:space-between; }} .hk-bas > div:first-child {{ min-width:0; }}
 .hk-ust .hk-ad {{ display:block; font-family:Georgia,serif; font-size:24px; line-height:1.25; color:#fff; overflow-wrap:anywhere; }}
+.hk-ust .hk-ad.no {{ font-family:inherit; font-size:23px; letter-spacing:.01em; font-variant-numeric:lining-nums tabular-nums; }}
 .hk-ust .hk-kupe {{ display:block; font-size:14px; color:#EBDDB8; margin-top:3px; }} .hk-ust .hk-alt {{ display:block; font-size:14px; line-height:1.45; color:rgba(255,255,255,.86); margin-top:6px; }} .hk-roz {{ margin-top:10px; line-height:2.1; }}
 .hk-gebe {{ display:grid; grid-template-columns:1fr auto; gap:4px 12px; margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,.18); }} .hk-gebe span {{ display:block; font-size:13px; color:rgba(255,255,255,.8); }} .hk-gebe b {{ font-size:20px; color:#fff; font-variant-numeric:tabular-nums; }} .hk-gebe > div:nth-child(2) {{ text-align:right; }}
 .hk-cubuk {{ grid-column:1/-1; height:8px; border-radius:99px; background:rgba(255,255,255,.2); overflow:hidden; margin-top:6px; }} .hk-cubuk i {{ display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,{GOLD},#E6CD8F); }}

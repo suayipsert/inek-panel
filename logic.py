@@ -1,6 +1,7 @@
 """İş mantığı: üreme durumu, doğum/kuruya çıkarma tarihleri, süt çekme süresi, uyarılar, göstergeler (KPI)."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -144,6 +145,36 @@ def ureme_durumu(ev: pd.DataFrame, bugun: date, ay: dict) -> dict:
         sonuc["durum"] = "Gebe (kuruda)"
     if son_dogum is not None and sonuc["durum"].startswith("Gebe"):
         sonuc["acik_gun"] = (son["_t"] - son_dogum).days
+    return sonuc
+
+
+def kupe_anahtar(kupe) -> str:
+    """Aynı küpenin farklı yazılışlarını eşler: TR390001402074, Tr390001402074 ve 391402074 aynı hayvandır."""
+    s = re.sub(r"\s", "", str(kupe or "")).upper()
+    m = re.fullmatch(r"(?:TR)?(\d{2})(\d{5,})", s)
+    return m[1] + m[2].lstrip("0") if m else s
+
+
+def tohumlama_sonuclari(ev: pd.DataFrame) -> list[dict]:
+    """Hayvanın her tohumlaması ve sonucu (eskiden yeniye). ev: _olaylar_hazirla çıktısı, tek hayvan."""
+    th = ev[ev["Tür"] == "Tohumlama"]
+    sonuc = []
+    for i, (_, e) in enumerate(th.iterrows()):
+        sonraki = th.iloc[i + 1]["_t"] if i + 1 < len(th) else None
+        ara = ev[(ev["_t"] >= e["_t"]) & ((ev["_t"] < sonraki) if sonraki else True)]
+        dogum, dusuk, kont = (ara[ara["Tür"] == x] for x in ("Doğum", "Düşük", "Gebelik Kontrolü"))
+        gebe = not kont.empty and str(kont.iloc[-1]["Detay"]).strip().lower().startswith("gebe")
+        if not dogum.empty and (dogum.iloc[0]["_t"] - e["_t"]).days >= 200:
+            yazi, renk = f"Doğurdu, {tr_tarih(dogum.iloc[0]['_t'])}", "yesil"
+        elif not dusuk.empty:
+            yazi, renk = f"Düşük yaptı, {tr_tarih(dusuk.iloc[-1]['_t'])}", "kirmizi"
+        elif gebe:
+            yazi, renk = "Gebe kaldı", "yesil"
+        elif not kont.empty or sonraki:
+            yazi, renk = "Tutmadı", "kirmizi"
+        else:
+            yazi, renk = "Kontrol bekliyor", "sari"
+        sonuc.append({"tarih": e["_t"], "boga": str(e["Detay"]).strip(), "not": str(e["Not"]).strip(), "sonuc": yazi, "renk": renk})
     return sonuc
 
 

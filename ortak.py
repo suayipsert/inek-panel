@@ -535,10 +535,27 @@ h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:
 .yk-s {{ display:flex; align-items:center; gap:14px; padding:10px 0; border-top:1px solid {LINE}; font-size:15px; line-height:1.4; }}
 .yk-g {{ min-width:72px; text-align:center; font-weight:700; color:#fff !important; background:{GREEN}; border-radius:99px; padding:5px 10px; white-space:nowrap; }} .yk-g.gec {{ background:{RED}; }}
 .kutular {{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-top:14px; }}
-.hk-bas {{ display:flex; gap:16px; align-items:center; margin:6px 0 10px; }} .hk-bas > div:last-child {{ min-width:0; line-height:1.9; }}
-.hk-bas img, .hk-yok {{ width:140px; height:140px; flex:none; border-radius:14px; border:1px solid {LINE}; object-fit:cover; }}
-.hk-yok {{ background:{GREEN_PALE}; color:{INK_SOFT}; font-size:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; }} .hk-yok span {{ font-size:44px; line-height:1.3; }}
-.hk-ad {{ display:block; font-size:24px; line-height:1.25; color:{GREEN}; overflow-wrap:anywhere; }} .hk-kupe {{ display:block; font-size:14px; color:{INK_SOFT}; }}
+.hk-ust {{ background:linear-gradient(140deg,#16382A 0%,{GREEN} 55%,#2F6549 100%); border-radius:20px; padding:18px; margin:4px 0 14px; box-shadow:0 8px 24px rgba(22,56,42,.22); border-bottom:4px solid {GOLD}; }}
+.hk-bas {{ display:flex; gap:14px; align-items:flex-start; justify-content:space-between; }} .hk-bas > div:first-child {{ min-width:0; }}
+.hk-ust .hk-ad {{ display:block; font-family:Georgia,serif; font-size:24px; line-height:1.25; color:#fff; overflow-wrap:anywhere; }}
+.hk-ust .hk-kupe {{ display:block; font-size:14px; color:#EBDDB8; margin-top:3px; }} .hk-ust .hk-alt {{ display:block; font-size:14px; line-height:1.45; color:rgba(255,255,255,.86); margin-top:6px; }} .hk-roz {{ margin-top:10px; line-height:2.1; }}
+.hk-gebe {{ display:grid; grid-template-columns:1fr auto; gap:4px 12px; margin-top:16px; padding-top:14px; border-top:1px solid rgba(255,255,255,.18); }} .hk-gebe span {{ display:block; font-size:13px; color:rgba(255,255,255,.8); }} .hk-gebe b {{ font-size:20px; color:#fff; font-variant-numeric:tabular-nums; }} .hk-gebe > div:nth-child(2) {{ text-align:right; }}
+.hk-cubuk {{ grid-column:1/-1; height:8px; border-radius:99px; background:rgba(255,255,255,.2); overflow:hidden; margin-top:6px; }} .hk-cubuk i {{ display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,{GOLD},#E6CD8F); }}
+[class*="st-key-hkb_"] {{ background:{CARD}; border:1px solid {LINE}; border-radius:18px; padding:16px 16px 18px; gap:10px; box-shadow:0 2px 12px rgba(26,61,45,.05); }}
+[class*="st-key-hkb_"] [data-testid=stMarkdownContainer] {{ margin-bottom:0 !important; }} [class*="st-key-hkb_"] {{ margin-top:2px; }}
+.hk-h {{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding-bottom:10px; border-bottom:1px solid {LINE}; }} .hk-h b {{ font-family:Georgia,serif; font-size:19px; color:{GREEN}; padding-left:11px; border-left:4px solid {GOLD}; line-height:1.2; }} .hk-h span {{ font-size:13px; color:{INK_SOFT}; white-space:nowrap; }}
+.hk-oz {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:16px 14px; }} .hk-oz span {{ display:block; font-size:13px; color:{INK_SOFT}; }} .hk-oz b {{ display:block; font-size:19px; line-height:1.35; color:{GREEN}; font-variant-numeric:lining-nums tabular-nums; }} .hk-oz i {{ display:block; font-style:normal; font-size:13px; color:{INK_SOFT}; overflow-wrap:anywhere; }}
+.hk-satir {{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; }} .hk-satir + .hk-satir {{ border-top:1px solid {LINE}; }} .hk-satir > div {{ min-width:0; }} .hk-satir b {{ display:block; font-size:16px; overflow-wrap:anywhere; }} .hk-satir div > span {{ display:block; font-size:14px; line-height:1.45; color:{INK_SOFT}; }} .hk-satir .rozet {{ flex:none; max-width:130px; text-align:center; }}
+[class*="st-key-hkb_"] .bilgi {{ border:0; padding:0; border-radius:0; }} [class*="st-key-hkb_"] .gecmis {{ border:0; border-radius:0; margin:0; }} [class*="st-key-hkb_"] .olay {{ padding:10px 0 10px 12px; grid-template-columns:84px 1fr; }}
+.hk-eksik {{ font-size:13px; color:#7A5708; background:{AMBER_PALE}; border-radius:10px; padding:8px 12px; }}
+.hk-islem {{ font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:{INK_SOFT}; margin-top:10px; }}
+.hk-vesika, .hk-yok {{ width:114px; height:146px; flex:none; border-radius:10px; border:1px solid {LINE}; box-shadow:0 2px 8px rgba(26,61,45,.12); }}
+.hk-yok {{ background:rgba(255,255,255,.1); border:1px dashed rgba(255,255,255,.45); color:#fff; font-size:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; }} .hk-yok span {{ font-size:40px; line-height:1.3; }}
+.hk-vesika {{ border:3px solid {GOLD}; overflow:hidden; }} .hk-vesika summary {{ list-style:none; cursor:zoom-in; padding:0 !important; height:100%; }} .hk-vesika summary::-webkit-details-marker, .hk-vesika summary::marker {{ display:none; content:""; }}
+.hk-vesika img {{ width:100%; height:140px; object-fit:cover; display:block; margin:0; border-radius:7px; max-width:none; }}
+.hk-vesika[open] {{ overflow:visible; }} .hk-vesika[open] summary {{ position:fixed; inset:0; z-index:1000000; height:auto; background:rgba(0,0,0,.9); display:flex; align-items:center; justify-content:center; cursor:zoom-out; }}
+.hk-vesika[open] img {{ width:auto; height:auto; max-width:96vw; max-height:86vh; min-width:min(96vw,520px); object-fit:contain; }}
+.hk-vesika summary i {{ display:none; }} .hk-vesika[open] summary i {{ display:block; position:absolute; bottom:28px; left:0; right:0; text-align:center; color:#fff; font-style:normal; font-size:15px; }}
 .kutu {{ background:{CARD}; border:1px solid {LINE}; border-top:4px solid {GREEN}; border-radius:12px; padding:16px 8px 14px; text-align:center; box-shadow:0 2px 10px rgba(26,61,45,.06); }}
 .kutu-d {{ font-family:Georgia,serif; font-size:32px; font-weight:700; line-height:1.15; white-space:nowrap; }} .kutu-e {{ font-size:13px; color:{INK_SOFT}; margin-top:4px; line-height:1.3; }}
 .grafikler {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:14px; }}

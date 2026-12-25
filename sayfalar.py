@@ -440,12 +440,12 @@ def _dogum_yavru(V: dict) -> None:
                         f"<span class='ipucu'>{ana}</span>{_ilerleme(gn * 100 / esik_duve, renk)}</div>", unsafe_allow_html=True)
 
 
-def _boga_karnesi(r) -> None:
-    """Son tohumlamada yazılan boğa için karne (varsa)."""
-    k = boga.bul(r.get("Boğa/Sperma", "") if hasattr(r, "get") else "")
+def _karne_goster(metin: str, baslik: str) -> None:
+    """Boğa yazısının karnesi panelde varsa açılır kutuda gösterir."""
+    k = boga.bul(metin)
     if not k:
         return
-    with st.expander(f"Son tohumlama boğası: {k['ad']}"):
+    with st.expander(f"{baslik}: {k['ad']}"):
         st.markdown(f"**{k['tip']}**  \n{k['ulke']}  \n<span class='ipucu'>{k['kimlik']}</span>  \n<span class='ipucu'>{k['pedigri']}</span>",
                     unsafe_allow_html=True)
         st.markdown("<div class='ozellik'>" + "".join(f"<div><span>{a}</span><b>{v}</b><i>{n}</i></div>" for a, v, n in k["ozet"]) + "</div>", unsafe_allow_html=True)
@@ -460,7 +460,7 @@ def _olay_ozet(r) -> str:
     if tur == "Tohumlama":
         p = [f"Boğa: {det}" if det else "Boğa yazılmamış"]
     elif tur in ("Tedavi", "Aşı", "Parazit"):
-        p = [det, f"süt çekme {x} gün" if x else "", f"et çekme {y} gün" if y else ""]
+        p = [det, f"süt çekme {x} gün" if x not in ("", "0") else "", f"et çekme {y} gün" if y not in ("", "0") else ""]
     elif tur == "Tartım":
         p = [f"{x} kg" if x else "", det]
     else:
@@ -840,52 +840,113 @@ def hayvan_karti(V: dict) -> None:
     if h["Sınıf"] in ("İnek", "Düve") and h["Durum"] == "Sürüde":
         roz += " " + rozet(str(r["Üreme"]), {"Gebe": "yesil", "Gebe (kuruda)": "yesil", "Tohumlandı": "sari", "Kuruda": "mavi"}.get(r["Üreme"], "gri"))
     foto = d.foto_oku(kupe)
-    resim = f"<img src='data:image/jpeg;base64,{base64.b64encode(foto).decode()}' alt='Hayvanın fotoğrafı'>" if foto else "<div class='hk-yok'><span>🐄</span>Fotoğraf yok</div>"
-    st.markdown(f"<div class='hk-bas'>{resim}<div><b class='hk-ad'>{html.escape(str(ad))}</b><span class='hk-kupe'>{html.escape(kupe)}</span>{roz}</div></div>",
-                unsafe_allow_html=True)
+    resim = (f"<details class='hk-vesika'><summary><img src='data:image/jpeg;base64,{base64.b64encode(foto).decode()}' alt='Hayvanın fotoğrafı'><i>Kapatmak için dokunun</i></summary></details>"
+             if foto else "<div class='hk-yok'><span>🐄</span>Fotoğrafı yok</div>")
+    gebe = str(r["Üreme"]).startswith("Gebe")
+    dolu = lambda v: v is not None and not pd.isna(v)  # noqa: E731
+    alt = " · ".join(x for x in (r["Yaş"], h["Irk"], h["Cinsiyet"]) if x)
+    gebelik = ""
+    if gebe and dolu(r["Beklenen Doğum"]):
+        gun, kalan = (b - r["Son Tohumlama"]).days, (r["Beklenen Doğum"] - b).days
+        yuzde = max(2, min(100, round(100 * gun / max(1, gun + kalan))))
+        gebelik = (f"<div class='hk-gebe'><div><span>Gebeliğin</span><b>{gun}. günü</b></div><div><span>Doğuma</span><b>{f'{kalan} gün' if kalan >= 0 else f'{-kalan} gün geçti'}</b></div>"
+                   f"<div class='hk-cubuk'><i style='width:{yuzde}%'></i></div></div>")
+    st.markdown(f"<div class='hk-ust'><div class='hk-bas'><div><b class='hk-ad'>{html.escape(str(ad))}</b>" + (f"<span class='hk-kupe'>{html.escape(kupe)}</span>" if ad != kupe else "") +
+                f"<span class='hk-alt'>{html.escape(alt)}</span><div class='hk-roz'>{roz}</div></div>{resim}</div>{gebelik}</div>", unsafe_allow_html=True)
     _kart_foto(d, kupe, etik.get(kupe, kupe), bool(foto))
     boga_foto = d.foto_oku(kupe + BOGA_FOTO_EK)
-    if boga_foto:
-        with st.expander("Boğa pasaportu (son tohumlama)"):
-            st.image(boga_foto, use_container_width=True)
-            _foto_sil(d, kupe + BOGA_FOTO_EK, "Pasaport fotoğrafını sil", "Pasaport fotoğrafı silindi.")
-    _boga_karnesi(r)
     sc, ec = r["Süt Çekme Bitiş"], r["Et Çekme Bitiş"]
     if sc is not None and not pd.isna(sc) and sc >= b:
         st.error(f"SÜT ÇEKME SÜRESİNDE: {tr_tarih(sc)} tarihine kadar sütü tanka vermeyin.")
     if ec is not None and not pd.isna(ec) and ec >= b:
         st.warning(f"ET ÇEKME SÜRESİNDE: {tr_tarih(ec)} tarihine kadar kesim/satış yapmayın.")
-    bilgi = [("Yaş", r["Yaş"] or "–"), ("Doğum tarihi", tr_tarih(h["Doğum Tarihi"]) or "–"), ("Cinsiyet", h["Cinsiyet"] or "–"),
-             ("Irk", h["Irk"] or "–"), ("Amaç", h["Amaç"] or "–"), ("Grup", h["Grup"] or "–"),
-             ("Doğum ağırlığı", (h["Doğum Ağırlığı"] + " kg") if h["Doğum Ağırlığı"] else "–"),
-             ("Anne", etik.get(h["Anne Küpe"], h["Anne Küpe"]) or "–"), ("Baba / sperma", h["Baba / Sperma"] or "–")]
-    st.markdown("<div class='bilgi'>" + "".join(f"<div><span>{a}</span><b>{html.escape(str(v))}</b></div>" for a, v in bilgi if v != "–") + "</div>",
-                unsafe_allow_html=True)
-    if h["Sınıf"] in ("İnek", "Düve"):
-        st.markdown("#### Üreme özeti")
-        kpi_satiri([("Son doğum", tr_tarih(r["Son Doğum"]) or "–", f"DIM {fmt(r['DIM'], 0)}" if r["DIM"] == r["DIM"] and r["DIM"] is not None else ""),
-                    ("Son tohumlama", tr_tarih(r["Son Tohumlama"]) or "–", f"{r['Boğa/Sperma']}" if r["Boğa/Sperma"] else ""),
-                    ("Beklenen doğum", tr_tarih(r["Beklenen Doğum"]) or "–", f"kuruya: {tr_tarih(r['Kuruya Çıkış'])}" if r["Kuruya Çıkış"] is not None and not pd.isna(r["Kuruya Çıkış"]) else ""),
-                    ("Açık gün", fmt(r["Açık Gün"], 0), f"{int(r['Tohum Sayısı'])} tohumlama" if r["Tohum Sayısı"] == r["Tohum Sayısı"] else "")])
-    yavru = V["h"][V["h"]["Anne Küpe"] == kupe]
+    ayni = V["h"]["Küpe No"].map(logic.kupe_anahtar)
+    anne_a = logic.kupe_anahtar(h["Anne Küpe"])
+    anne = V["h"][ayni == anne_a].iloc[0] if anne_a and (ayni == anne_a).any() else None
+    disi = h["Sınıf"] in ("İnek", "Düve")
+    kar = V["h"][(V["h"]["Anne Küpe"].map(logic.kupe_anahtar) == anne_a) & (ayni != logic.kupe_anahtar(kupe))] if anne_a else V["h"].iloc[0:0]
+    eksik = [a for a, v in [("doğum tarihi", h["Doğum Tarihi"]), ("ırk", h["Irk"]), ("anne", h["Anne Küpe"]), ("baba", h["Baba / Sperma"])] if not str(v).strip()]
+    with st.container(key="hkb_kimlik"):
+        _bolum("Kimlik ve soy")
+        _bilgi_kutu([("Doğum tarihi", tr_tarih(h["Doğum Tarihi"])), ("Amaç", h["Amaç"]), ("Grup / padok", h["Grup"]), ("Sırt no", h["Sırt No"]),
+                     ("Doğum ağırlığı", (h["Doğum Ağırlığı"] + " kg") if h["Doğum Ağırlığı"] else ""),
+                     ("Sürüye giriş", " · ".join(x for x in (tr_tarih(h["Giriş Tarihi"]), h["Giriş Şekli"]) if x)),
+                     ("Sürüden çıkış", " · ".join(x for x in (tr_tarih(h["Çıkış Tarihi"]), h["Çıkış Nedeni"], h["Çıkış Notu"]) if x)),
+                     ("Anne", h["Anne Küpe"]), ("Baba / sperma", h["Baba / Sperma"]), ("Anneanne", anne["Anne Küpe"] if anne is not None else ""),
+                     ("Annenin babası", anne["Baba / Sperma"] if anne is not None else ""),
+                     ("Aynı anneden kardeş", ", ".join(etik.get(k, k) for k in kar["Küpe No"])), ("Not", h["Not"])])
+        if eksik:
+            st.markdown(f"<div class='hk-eksik'>Yazılmamış: {', '.join(eksik)}</div>", unsafe_allow_html=True)
+        if anne is not None:
+            st.button("Annenin kartını aç  →", on_click=_kart_ac, args=(anne["Küpe No"],), key="hk_anne", use_container_width=True)
+        _karne_goster(h["Baba / Sperma"], "Babanın karnesi")
+    yavru = V["h"][V["h"]["Anne Küpe"].map(logic.kupe_anahtar) == logic.kupe_anahtar(kupe)]
+    if disi:
+        evs = logic._olaylar_hazirla(V["o"][V["o"]["Küpe No"] == kupe])
+        toh = logic.tohumlama_sonuclari(evs)
+        dog = sorted(set(evs[evs["Tür"] == "Doğum"]["_t"]) | {x for x in yavru["Doğum Tarihi"].map(tarih_oku) if x})
+        dog = [x for i, x in enumerate(dog) if i == 0 or (x - dog[i - 1]).days > 200]  # aynı doğumun olayı ve yavrusu bir sayılır
+        ara = [(y_ - x_).days for x_, y_ in zip(dog, dog[1:])]
+        dt_ = tarih_oku(h["Doğum Tarihi"])
+        ozet = [("Son doğum", tr_tarih(r["Son Doğum"]) or (tr_tarih(dog[-1]) if dog else "–"), f"{fmt(r['DIM'], 0)} gündür sağılıyor" if dolu(r["DIM"]) else ""),
+                    ("Son tohumlama", tr_tarih(r["Son Tohumlama"]) or "–", str(r["Boğa/Sperma"] or "")),
+                    ("Beklenen doğum", tr_tarih(r["Beklenen Doğum"]) or "–", "" if gebe else "tuttuysa"),
+                    ("Kuruya çıkış", tr_tarih(r["Kuruya Çıkış"]) or "–", "kuruda" if "kuru" in str(r["Üreme"]).lower() else ""),
+                    ("Gebelik kontrolü", tr_tarih(r["Kontrol"]) or "–", "gebe" if gebe else "boş"),
+                    ("Doğum sayısı", str(len(dog)) if dog else "–", f"ilk doğum yaşı {fmt((dog[0] - dt_).days / 30.4, 0)} ay" if dog and dt_ else ""),
+                    ("Doğum aralığı", f"{fmt(sum(ara) / len(ara), 0)} gün" if ara else "–", "ortalama" if ara else ""),
+                    ("Açık gün", fmt(r["Açık Gün"], 0), f"bu dönem {int(r['Tohum Sayısı'])} tohumlama" if dolu(r["Tohum Sayısı"]) else "")]
+        ozet = [x for x in ozet if x[1] != "–"]
+        if ozet:
+            with st.container(key="hkb_ureme"):
+                _bolum("Üreme ve gebelik")
+                _ozet_kutu(ozet)
+        if toh or boga_foto:
+            with st.container(key="hkb_boga"):
+                _bolum("Eşleştiği boğalar", f"{len(toh)} tohumlama" if toh else "")
+                st.markdown("".join(
+                    f"<div class='hk-satir'><div><b>{html.escape(x['boga'] or 'Boğa yazılmamış')}</b><span>{tr_tarih(x['tarih'])}{' · ' + html.escape(x['not']) if x['not'] else ''}</span></div>"
+                    f"{rozet(x['sonuc'], x['renk'])}</div>" for x in reversed(toh)), unsafe_allow_html=True)
+                gorulen = set()
+                for x in reversed(toh):
+                    k_ = boga.bul(x["boga"])
+                    if k_ and k_["ad"] not in gorulen:
+                        gorulen.add(k_["ad"])
+                        _karne_goster(x["boga"], "Boğa karnesi")
+                if boga_foto:
+                    with st.expander("Boğa pasaportu (son tohumlama)"):
+                        st.image(boga_foto, use_container_width=True)
+                        _foto_sil(d, kupe + BOGA_FOTO_EK, "Pasaport fotoğrafını sil", "Pasaport fotoğrafı silindi.")
     if not yavru.empty:
-        st.markdown("#### Yavruları")
-        y = yavru[["Küpe No", "Sırt No", "Cinsiyet", "Doğum Tarihi", "Doğum Ağırlığı", "Durum"]].copy()
-        y["Doğum Tarihi"] = y["Doğum Tarihi"].map(tr_tarih)
-        df_goster(y)
-    kar = V["h"][(V["h"]["Anne Küpe"] == h["Anne Küpe"]) & (V["h"]["Anne Küpe"] != "") & (V["h"]["Küpe No"] != kupe)]
-    if not kar.empty:
-        st.caption("Aynı anneden kardeşleri: " + ", ".join(etik.get(k, k) for k in kar["Küpe No"]))
+        yas_ = dict(zip(t["Küpe No"], t["Yaş"]))
+        with st.container(key="hkb_yavru"):
+            _bolum("Yavruları", f"{len(yavru)} yavru")
+            for _, y in yavru.iterrows():
+                ky = y["Küpe No"]
+                bilgi_ = " · ".join(x for x in (y["Cinsiyet"], yas_.get(ky, ""), f"doğum {tr_tarih(y['Doğum Tarihi'])}" if y["Doğum Tarihi"] else "",
+                                                f"{y['Doğum Ağırlığı']} kg doğdu" if y["Doğum Ağırlığı"] else "", y["Irk"], f"baba {y['Baba / Sperma']}" if y["Baba / Sperma"] else "") if x)
+                st.markdown(f"<div class='hk-satir'><div><b>{html.escape(etik.get(ky, ky))}</b><span>{html.escape(bilgi_)}</span></div>"
+                            f"{rozet(y['Durum'], 'yesil' if y['Durum'] == 'Sürüde' else 'gri')}</div>", unsafe_allow_html=True)
+                st.button("Kartını aç  →", on_click=_kart_ac, args=(ky,), key=f"hk_yavru_{ky}", use_container_width=True)
     # grafikler
     s = V["s"][V["s"]["Küpe No"] == kupe].copy()
     if not s.empty:
         s["_t"] = s["Tarih"].map(tarih_oku)
         s["_v"] = s["Toplam"].map(sayi)
-        s = s.sort_values("_t").tail(90)
+        s = s.sort_values("_t")
+        sd = r["Son Doğum"] if disi and dolu(r["Son Doğum"]) else None
+        lak = s[s["_t"] >= sd] if sd else s
+        sut_k = st.container(key="hkb_sut")
+        with sut_k:
+            _bolum("Süt")
+            _ozet_kutu([("Son ölçüm", f"{fmt(s.iloc[-1]['_v'])} lt", tr_tarih(s.iloc[-1]["_t"])), ("Son 7 kayıt ortalaması", f"{fmt(s.tail(7)['_v'].mean())} lt", ""),
+                        ("En yüksek gün", f"{fmt(s['_v'].max())} lt", tr_tarih(s.loc[s["_v"].idxmax(), "_t"])),
+                        ("Kayıtlı toplam", f"{fmt(lak['_v'].sum(), 0)} lt", f"son doğumdan beri, {len(lak)} gün" if sd else f"{len(lak)} gün")])
+        s = s.tail(90)
         f = go.Figure(go.Scatter(x=[tr_tarih(t) for t in s["_t"]], y=s["_v"], mode="lines+markers", line=dict(color=ortak.GREEN)))
-        f.update_layout(title="Günlük süt (lt)", height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-        f.update_xaxes(type="category", nticks=6)
-        st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
+        f.update_layout(title="Günlük süt (lt)", height=240, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+        f.update_xaxes(type="category", nticks=5)
+        sut_k.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
     tar = ev[ev["Tür"] == "Tartım"].copy()
     if h["Doğum Ağırlığı"] or not tar.empty:
         pts = []
@@ -897,15 +958,25 @@ def hayvan_karti(V: dict) -> None:
             gun = (pts[-1][0] - pts[0][0]).days
             gcaa = (pts[-1][1] - pts[0][1]) / gun * 1000 if gun > 0 else None
             f = go.Figure(go.Scatter(x=[tr_tarih(p[0]) for p in pts], y=[p[1] for p in pts], mode="lines+markers", line=dict(color=ortak.BLUE)))
-            f.update_layout(title=f"Ağırlık (kg)  ·  günlük canlı ağırlık artışı {fmt(gcaa, 0)} g/gün" if gcaa else "Ağırlık (kg)",
-                            height=260, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)")
-            f.update_xaxes(type="category", nticks=6)
-            st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
-    st.markdown("#### Geçmiş")
-    if ev.empty:
-        st.caption("Bu hayvan için kayıt yok.")
-    else:
-        st.markdown(_gecmis_html(ev), unsafe_allow_html=True)
+            f.update_layout(height=210, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+            f.update_xaxes(type="category", nticks=5)
+            with st.container(key="hkb_agirlik"):
+                _bolum("Ağırlık", f"günde {fmt(gcaa, 0)} g artış" if gcaa else "")
+                st.plotly_chart(f, use_container_width=True, config={"displayModeBar": False})
+    sag = ev[ev["Tür"].isin(["Tedavi", "Aşı", "Parazit"])]
+    if not sag.empty:
+        with st.container(key="hkb_saglik"):
+            _bolum("Sağlık, aşı ve ilaç", f"{len(sag)} kayıt")
+            st.markdown(_gecmis_html(sag), unsafe_allow_html=True)
+    if not ev.empty:
+        with st.container(key="hkb_gecmis"):
+            _bolum("Geçmiş", f"{len(ev)} kayıt")
+            st.markdown(_gecmis_html(ev.head(5)), unsafe_allow_html=True)
+            if len(ev) > 5:
+                with st.expander(f"Eski kayıtlar ({len(ev) - 5})"):
+                    st.markdown(_gecmis_html(ev.iloc[5:]), unsafe_allow_html=True)
+    st.markdown("<div class='hk-islem'>İşlemler</div>", unsafe_allow_html=True)
+    if not ev.empty:
         _duzelt(d, "Olaylar", ev, [("Tarih", "Tarih", "tarih", None), ("Detay", "Detay (boğa / sonuç / ilaç adı / doğum tipi)", "metin", None),
                                    ("Değer", "Süt çekme (gün) · kg · yöntem", "metin", None), ("Değer2", "Et çekme (gün) · doğum şekli", "metin", None),
                                    ("Not", "Not", "metin", None)], "olay",
@@ -974,6 +1045,25 @@ def hayvan_karti(V: dict) -> None:
                     d.foto_yaz(kupe + ek, b"")
             d.sil("Hayvanlar", "Küpe No", kupe)
             _bildir_yenile(f"{etik.get(kupe, kupe)} silindi.")
+
+
+def _bilgi_kutu(bilgi: list[tuple]) -> None:
+    """Boş olmayan bilgileri etiket/değer kutusunda gösterir."""
+    st.markdown("<div class='bilgi'>" + "".join(f"<div><span>{a}</span><b>{html.escape(str(v))}</b></div>" for a, v in bilgi if str(v or "").strip()) + "</div>",
+                unsafe_allow_html=True)
+
+
+def _bolum(baslik: str, yan: str = "") -> None:
+    st.markdown(f"<div class='hk-h'><b>{baslik}</b><span>{yan}</span></div>", unsafe_allow_html=True)
+
+
+def _ozet_kutu(ogeler: list[tuple]) -> None:
+    st.markdown("<div class='hk-oz'>" + "".join(f"<div><span>{a}</span><b>{html.escape(str(v))}</b><i>{html.escape(str(n))}</i></div>" for a, v, n in ogeler) + "</div>",
+                unsafe_allow_html=True)
+
+
+def _kart_ac(kupe: str) -> None:
+    st.session_state["kart_git"] = kupe
 
 
 def _kart_foto(d, kupe: str, ad: str, var: bool) -> None:

@@ -45,6 +45,13 @@ def simdi() -> str:
     return datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%Y-%m-%d %H:%M")
 
 
+def _foto_es(kupe: str, liste: list[str]) -> str | None:
+    """Küpe sonradan düzeltilmişse fotoğraf eski yazılışla durur; aynı küpenin öteki yazılışını bulur."""
+    from logic import kupe_anahtar
+    ana, _, ek = kupe.partition("#")
+    return next((x for x in liste if x.partition("#")[2] == ek and kupe_anahtar(x.partition("#")[0]) == kupe_anahtar(ana)), None)
+
+
 class _Taban:
     def __init__(self):
         self._onbellek: dict[str, tuple[float, pd.DataFrame]] = {}
@@ -172,6 +179,10 @@ class YerelDepo(_Taban):
 
     def _foto_ham_oku(self, kupe):
         y = self._foto_yol(kupe)
+        if not os.path.exists(y):
+            klasor = os.path.dirname(y)
+            es = _foto_es(kupe, [f[:-4].replace("_", "#") for f in os.listdir(klasor)])
+            y = self._foto_yol(es) if es else y
         return open(y).read() if os.path.exists(y) else None
 
     def _foto_ham_yaz(self, kupe, b64):
@@ -246,9 +257,11 @@ class SheetsDepo(_Taban):
 
     def _foto_ham_oku(self, kupe):
         try:
-            satir = self._foto_satir(kupe)
-            if not satir:
+            kupeler = self._foto_sayfa().col_values(1)[1:]
+            es = kupe if kupe in kupeler else _foto_es(kupe, kupeler)
+            if not es:
                 return None
+            satir = kupeler.index(es) + 2
             v = self._foto_sayfa().row_values(satir)
             return "".join(v[2:]) or None
         except Exception:  # noqa: BLE001  — fotoğraf okunamazsa kart yine açılsın

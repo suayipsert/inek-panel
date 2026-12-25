@@ -1446,10 +1446,96 @@ def ureme(V: dict) -> None:
 
 
 # =====================================================================  SÜT
+AY_ADLARI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+
+
+def _ay_yazi(ay: str) -> str:
+    """'2026-12' -> 'Aralık 2026'"""
+    return f"{AY_ADLARI[int(ay[5:]) - 1]} {ay[:4]}"
+
+
+def _binlik_sayi(s) -> float:
+    """'12.500' ve '12.500,75' yazımında noktayı binlik ayırır. Boş: 0, sayı değilse: -1."""
+    s = str(s).strip().replace(" ", "")
+    if not s:
+        return 0.0
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", s):
+        s = s.replace(".", "")
+    return sayi(s, -1)
+
+
+def _aylik_sut_oku(d) -> pd.DataFrame:
+    """Aylık süt kayıtları; alınan para yazılmadıysa kg × fiyat."""
+    x = d.oku("Aylık Süt")
+    x["_kg"] = x["Süt (kg)"].map(sayi).astype(float)
+    x["_fiyat"] = x["Satış Fiyatı (TL/kg)"].map(sayi).astype(float)
+    x["_para"] = x["Alınan Para (TL)"].map(sayi).astype(float)
+    x["_para"] = x["_para"].where(x["_para"] > 0, x["_kg"] * x["_fiyat"])
+    return x
+
+
+def _aylik_sut(V: dict) -> None:
+    d, b = V["d"], V["b"]
+    x = _aylik_sut_oku(d)
+    aylar = [f"{y}-{m + 1:02d}" for y, m in (divmod(b.year * 12 + b.month - 1 - i, 12) for i in range(24))]
+    # ayın başında genelde biten ay yazılır
+    ay = st.selectbox("Ay", aylar, index=0 if b.day >= 20 else 1, format_func=_ay_yazi, key="aylik_sut_ay")
+    var = x[x["Ay"] == ay]
+    eski = var.iloc[0] if not var.empty else None
+
+    def ilk(kolon):
+        return eski[kolon].replace(".", ",") if eski is not None else ""
+    no = st.session_state.get("as_no", 0)
+    with st.form(f"aylik_sut_{ay}"):
+        c = st.columns(3)
+        kg = c[0].text_input("Süt (kg)", ilk("Süt (kg)"), key=f"as_kg_{ay}_{no}")
+        fy = c[1].text_input("Satış fiyatı (TL/kg)", ilk("Satış Fiyatı (TL/kg)"), key=f"as_fy_{ay}_{no}")
+        pr = c[2].text_input("Alınan para (TL)", ilk("Alınan Para (TL)"), key=f"as_pr_{ay}_{no}")
+        nt = st.text_input("Not", eski["Not"] if eski is not None else "", key=f"as_nt_{ay}_{no}")
+        st.caption("Alınan parayı boş bırakırsanız kg × fiyat hesaplanır.")
+        kaydet = st.form_submit_button("Değişikliği kaydet" if eski is not None else "Ayı kaydet", type="primary", use_container_width=True)
+        sil = eski is not None and st.form_submit_button("Bu ayı sil", use_container_width=True)
+    if kaydet:
+        k_, f_, p_ = _binlik_sayi(kg), sayi(fy, -1) if fy.strip() else 0.0, _binlik_sayi(pr)
+        if k_ <= 0:
+            st.error("Süt kilosunu yazın.")
+        elif f_ < 0 or p_ < 0:
+            st.error("Fiyat ve alınan para sayı olmalı.")
+        else:
+            kayit = {"Ay": ay, "Süt (kg)": f"{k_:.10g}", "Satış Fiyatı (TL/kg)": f"{f_:.10g}" if f_ else "",
+                     "Alınan Para (TL)": f"{p_:.10g}" if p_ else "", "Not": nt.strip(), "Kullanıcı": _kim()}
+            if not d.guncelle("Aylık Süt", "Ay", ay, kayit):
+                d.ekle("Aylık Süt", [kayit])
+            _bildir_yenile(f"{_ay_yazi(ay)} sütü kaydedildi: {fmt(k_, 0)} kg.")
+    if sil:
+        d.sil("Aylık Süt", "Ay", ay)
+        st.session_state["as_no"] = no + 1  # kutular boş açılsın
+        _bildir_yenile(f"{_ay_yazi(ay)} süt kaydı silindi.")
+
+    yillar = sorted({str(b.year)} | {a[:4] for a in x["Ay"]}, reverse=True)
+    yil = st.selectbox("Yıl", yillar, key="aylik_sut_yil") if len(yillar) > 1 else yillar[0]
+    y = x[x["Ay"].str[:4] == yil]
+    kg_t, para_t = y["_kg"].sum(), y["_para"].sum()
+    fiyatli = y[y["_para"] > 0]["_kg"].sum()
+    kpi_satiri([(f"{yil} toplam süt", f"{fmt(kg_t, 0)} kg", f"{len(y)} ay girildi"),
+                (f"{yil} alınan para", f"{fmt(para_t, 0)} TL", f"ortalama {fmt(para_t / fiyatli, 2)} TL/kg" if fiyatli else "")])
+    satir = []
+    for i, ad in enumerate(AY_ADLARI, 1):
+        s_ = y[y["Ay"] == f"{yil}-{i:02d}"]
+        q = s_.iloc[0] if not s_.empty else None
+        satir.append({"Ay": ad, "Süt (kg)": fmt(q["_kg"], 0) if q is not None else "–",
+                      "Fiyat (TL/kg)": fmt(q["_fiyat"], 2) if q is not None and q["_fiyat"] else "–",
+                      "Alınan para (TL)": fmt(q["_para"], 0) if q is not None and q["_para"] else "–"})
+    satir.append({"Ay": "TOPLAM", "Süt (kg)": fmt(kg_t, 0), "Fiyat (TL/kg)": "", "Alınan para (TL)": fmt(para_t, 0)})
+    st.dataframe(pd.DataFrame(satir), hide_index=True, use_container_width=True, height=35 * 14 + 3)
+
+
 def sut(V: dict) -> None:
     d, t, b = V["d"], V["t"], V["b"]
     st.markdown("## Süt")
-    s1, s2, s3 = st.tabs(["Günlük giriş", "Tank teslimi", "Analiz"])
+    s0, s1, s2, s3 = st.tabs(["Aylık süt", "Günlük giriş", "Tank teslimi", "Analiz"])
+    with s0:
+        _aylik_sut(V)
     with s1:
         tarih = _tarih_girdi("Tarih", "sut_tarih")
         sag = sirada(V, ["İnek"])
@@ -1847,7 +1933,7 @@ def tarla(V: dict) -> None:
 def _excel(V: dict) -> bytes:
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
-        for s in ("Hayvanlar", "Olaylar", "Süt", "Tank", "Yem", "Tarla Masrafları"):
+        for s in ("Hayvanlar", "Olaylar", "Süt", "Aylık Süt", "Tank", "Yem", "Tarla Masrafları"):
             t = V["d"].oku(s)
             if not ortak.sistem_yoneticisi():
                 t = t.drop(columns=["Kullanıcı"], errors="ignore")
@@ -1865,7 +1951,11 @@ def _mali_ozet(V: dict) -> None:
         if t_ and tutar:
             satir.setdefault(t_.strftime("%Y-%m"), {})
             satir[t_.strftime("%Y-%m")][kol] = satir[t_.strftime("%Y-%m")].get(kol, 0) + tutar
-    for _, r in tk.iterrows():
+    aylik = _aylik_sut_oku(d)
+    aylik = aylik[aylik["_para"] > 0]
+    for _, r in aylik.iterrows():
+        ekle(r["Ay"] + "-01", "Süt geliri (TL)", r["_para"])
+    for _, r in tk[~tk["Tarih"].str[:7].isin(set(aylik["Ay"]))].iterrows():  # aylık yazıldıysa tank ikinci kez sayılmaz
         ekle(r["Tarih"], "Süt geliri (TL)", sayi(r["Litre"]) * sayi(r["Fiyat (TL/lt)"]))
     for _, r in ye[ye["Tür"] == "Alım"].iterrows():
         ekle(r["Tarih"], "Yem alımı (TL)", sayi(r["Tutar"]))
@@ -1874,7 +1964,7 @@ def _mali_ozet(V: dict) -> None:
     if not satir:
         return
     st.markdown("#### Aylık para özeti")
-    st.caption("Süt geliri = tank teslimi litresi × girilen fiyat. Yalnızca panele girilen kayıtlardır; diğer gelir ve giderler (işçilik, ilaç, hayvan satışı vb.) dahil değildir.")
+    st.caption("Süt geliri = aylık süt listesindeki alınan para; o ay listeye yazılmadıysa tank teslimi litresi × fiyat. Yalnızca panele girilen kayıtlardır; diğer gelir ve giderler (işçilik, ilaç, hayvan satışı vb.) dahil değildir.")
     df = pd.DataFrame(satir).T.fillna(0).sort_index(ascending=False)
     for c in ("Süt geliri (TL)", "Yem alımı (TL)", "Tarla masrafı (TL)"):
         if c not in df.columns:

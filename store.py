@@ -25,6 +25,7 @@ SEKMELER = {
                   "Durum", "Çıkış Tarihi", "Çıkış Nedeni", "Çıkış Notu", "Not"],
     "Olaylar": ["ID", "Tarih", "Küpe No", "Tür", "Detay", "Değer", "Değer2", "Not", "Kullanıcı", "Kayıt Zamanı"],
     "Süt": ["ID", "Tarih", "Küpe No", "Sabah", "Öğle", "Akşam", "Toplam", "Kullanıcı"],
+    "Aylık Süt": ["Ay", "Süt (kg)", "Satış Fiyatı (TL/kg)", "Alınan Para (TL)", "Not", "Kullanıcı"],
     "Tank": ["ID", "Tarih", "Litre", "Fiyat (TL/lt)", "SHS (bin/ml)", "Not", "Kullanıcı"],
     "Yem": ["ID", "Tarih", "Yem", "Tür", "Miktar", "Birim", "Tutar", "Not", "Kullanıcı"],
     "Rasyon": ["ID", "Grup", "Yem", "Kg / Baş / Gün"],

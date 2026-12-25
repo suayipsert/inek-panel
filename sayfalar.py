@@ -272,6 +272,10 @@ def _is_bandi_html(U: list[dict]) -> str:
     sira = sorted(grup.items(), key=lambda kv: (kv[0][0], -len(kv[1])))
     acil = len({a for (s_, _), l in grup.items() if s_ == 0 for a in l})
     sat = ""
+    if len(sira) > 5:  # tohumlama yaşı bildirimi "başlık daha"nın altında kalmasın
+        yer = next((i for i, x in enumerate(sira) if "tohumlama yapılabilir" in x[0][1]), 0)
+        if yer > 4:
+            sira.insert(4, sira.pop(yer))
     for (s_, kat), adlar in sira[:5]:
         ilk = ", ".join(html.escape(a) for a in adlar[:6]) + (f" +{len(adlar) - 6}" if len(adlar) > 6 else "")
         sat += (f"<div class='bant-s'><span class='etk {'acil' if s_ == 0 else ''}'>{'ACİL' if s_ == 0 else 'SIRADA'}</span> <b>{html.escape(kat)}</b>"
@@ -383,20 +387,18 @@ def _dogum_yavru(V: dict) -> None:
     t, b, ay = V["t"], V["b"], V["ay"]
     x = t[t["Durum"] == "Sürüde"]
     gun = logic.ayar_al(ay, "gebelik_gun")
-    esik_duve = round(logic.ayar_al(ay, "duve_uyari_yas_ay") * 30.4375)
+    yas_ay = logic.ayar_al(ay, "duve_uyari_yas_ay")
     sk = logic.ayar_al(ay, "sutten_kesim_gun")
     g = x[x["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı"]) & x["Beklenen Doğum"].notna()].copy()
     g["_kalan"] = g["Beklenen Doğum"].map(lambda d: (d - b).days)
     g = g.sort_values("_kalan")
     bz = x[x["Sınıf"] == "Buzağı"].copy()
     bz["_gun"] = bz["Doğum Tarihi"].map(lambda d: logic.yas_gun(d, b))
-    dv = x[(x["Sınıf"].isin(["Buzağı", "Düve"])) & (x["Cinsiyet"] == "Dişi")].copy()
-    dv["_gun"] = dv["Doğum Tarihi"].map(lambda d: logic.yas_gun(d, b))
-    dv = dv[dv["_gun"].notna() & ~dv["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı"])]
+    dv = logic.genc_disiler(t, V["h"], V["o"], ay, b)
     yakin = int((g["_kalan"] <= 30).sum()) if len(g) else 0
     kpi_satiri([("Gebe / tohumlu", len(g), f"{yakin} tanesi 30 gün içinde doğuracak"),
                 ("Buzağı", len(bz), f"{int((bz['_gun'] >= sk).sum())} tanesi sütten kesim yaşında" if len(bz) else ""),
-                ("Dişi genç (14 ay üstü)", int((dv["_gun"] >= esik_duve).sum()), "tohumlama bekliyor"),
+                (f"{yas_ay} ayını dolduran dişi", sum(1 for x_ in dv["_dolum"] if x_ <= b), "tohumlama yapılabilir"),
                 ("En yakın doğum", f"{int(g['_kalan'].iloc[0])} gün" if len(g) else "–", ortak_ad(g.iloc[0]) if len(g) else "")])
     st.markdown("#### Doğuma kalan süre")
     if g.empty:
@@ -429,15 +431,13 @@ def _dogum_yavru(V: dict) -> None:
     if dv.empty:
         st.caption("Tohumlanmamış dişi buzağı / düve yok.")
     else:
-        dv = dv.sort_values("_gun", ascending=False)
         for _, r in dv.iterrows():
-            gn = int(r["_gun"])
-            kalan = esik_duve - gn
+            kalan = (r["_dolum"] - b).days
             renk = ortak.AMBER if kalan <= 0 else ortak.GREEN_MID
-            ana = "14 ay doldu — tohumlama zamanı" if kalan <= 0 else f"{kalan} gün sonra {logic.ayar_al(ay, 'duve_uyari_yas_ay')} ay dolar"
+            ana = f"{yas_ay} ayını doldurdu, tohumlama yapılabilir" if kalan <= 0 else f"{yas_ay} ayını {tr_tarih(r['_dolum'])} günü doldurur ({kalan} gün sonra)"
             st.markdown(f"<div class='uyari' style='border-color:{renk}'><b>{ortak_ad(r)}</b> <span class='ipucu'>({r['Küpe No']})</span>"
                         f"<span style='float:right;font-weight:700;color:{renk}'>{r['Yaş'] or '–'}</span><br>"
-                        f"<span class='ipucu'>{ana}</span>{_ilerleme(gn * 100 / esik_duve, renk)}</div>", unsafe_allow_html=True)
+                        f"<span class='ipucu'>{ana}</span>{_ilerleme((b - r['_dt']).days * 100 / (r['_dolum'] - r['_dt']).days, renk)}</div>", unsafe_allow_html=True)
 
 
 def _karne_goster(metin: str, baslik: str) -> None:
@@ -543,6 +543,8 @@ def _ajanda(V: dict) -> None:
     x = t[(t["Durum"] == "Sürüde") & t["Sınıf"].isin(["İnek", "Düve"])]
     kont = logic.ayar_al(ay, "gebelik_kontrol_gun")
     sat = []
+    for _, r in logic.genc_disiler(t, V["h"], V["o"], ay, b).iterrows():
+        sat.append((r["_dolum"], f"{logic.ayar_al(ay, 'duve_uyari_yas_ay')} ayını dolduruyor, tohumlama yapılabilir", (r["Sırt No"] + " " + r["Ad"]).strip() or r["Küpe No"]))
     for _, r in x.iterrows():
         ad = ((r["Sırt No"] + " " + r["Ad"]).strip() or r["Küpe No"])
         if r["Üreme"] == "Tohumlandı" and r["Son Tohumlama"] is not None and not pd.isna(r["Son Tohumlama"]):
@@ -633,6 +635,9 @@ def kayit_gir(V: dict) -> None:
         return
     if tur in DISI_ISTEYEN:
         uygun = akt[akt["Sınıf"].isin(["İnek", "Düve"])]
+        if tur in ("Tohumlama", "Kızgınlık"):  # yaşı gelen dişi buzağılar da seçilebilsin
+            gd = logic.genc_disiler(V["t"], V["h"], V["o"], V["ay"], V["b"])
+            uygun = akt[akt["Küpe No"].isin(set(uygun["Küpe No"]) | set(gd[gd["_dolum"].map(lambda x: x <= V["b"]).astype(bool)]["Küpe No"]))]
     elif tur == "Sütten Kesim":
         uygun = akt[akt["Sınıf"] == "Buzağı"]
     elif tur == "Tartım":
@@ -807,6 +812,10 @@ def _kg_kaydet(V: dict, p: dict, etik: dict) -> None:
         mesaj = f"Doğum kaydedildi, {len(yeniler)} buzağı sürüye eklendi."
     else:
         olay_ekle(d, tarih, secili, tur, detay, deger, deger2, notu)
+        if tur == "Tohumlama":  # tohumlanan dişi buzağı artık düvedir; gebelik takibi böyle başlar
+            for k in secili:
+                if t[t["Küpe No"] == k].iloc[0]["Sınıf"] not in ("İnek", "Düve"):
+                    d.guncelle("Hayvanlar", "Küpe No", k, {"Sınıf": "Düve"})
         mesaj = f"{OLAY_ETIKET[tur]} kaydedildi: " + (etik.get(secili[0], secili[0]) if len(secili) == 1 else f"{len(secili)} hayvan") + f", {tr_tarih(tarih)}."
     st.session_state["kg_n"] = st.session_state.get("kg_n", 0) + 1
     _bildir_yenile(mesaj)

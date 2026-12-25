@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -224,6 +225,26 @@ def sut_cekme_bitis(ev: pd.DataFrame):
     return (s_son, e_son)
 
 
+def ay_ekle(d: date, n: int) -> date:
+    """Takvim ayı ekler (31'i olmayan ayda ayın son günü)."""
+    y, m = divmod(d.month - 1 + n, 12)
+    return date(d.year + y, m + 1, min(d.day, monthrange(d.year + y, m + 1)[1]))
+
+
+def genc_disiler(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame, ayarlar: dict, bugun: date) -> pd.DataFrame:
+    """Hiç doğurmamış, gebe / tohumlu olmayan dişiler; '_dolum' = tohumlama yaşını doldurduğu gün.
+    Sınıfa bakmaz: buzağı yanlışlıkla 'İnek' ya da 'Dana' kaydedilmişse de bulunur."""
+    x = tablo[(tablo["Durum"] == "Sürüde") & (tablo["Cinsiyet"] == "Dişi")].copy()
+    x["_dt"] = x["Doğum Tarihi"].map(tarih_oku)
+    x = x[x["_dt"].notna() & ~x["Üreme"].isin(["Gebe", "Gebe (kuruda)", "Tohumlandı", "Kuruda"])]
+    anneler = {kupe_anahtar(k) for k in hayvanlar["Anne Küpe"] if k} | {kupe_anahtar(k) for k in olaylar[olaylar["Tür"] == "Doğum"]["Küpe No"]}
+    x = x[~x["Küpe No"].map(kupe_anahtar).isin(anneler)]
+    # doğum kaydı girilmemiş yaşlı inekler genç sayılmasın
+    x = x[~((x["Sınıf"] == "İnek") & x["_dt"].map(lambda d: (bugun - d).days > 36 * 30.4375).astype(bool))]
+    x["_dolum"] = x["_dt"].map(lambda d: ay_ekle(d, ayar_al(ayarlar, "duve_uyari_yas_ay")))
+    return x.sort_values("_dt")
+
+
 def uyarilar(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame, sut: pd.DataFrame,
              ayarlar: dict, bugun: date, asi_prog: pd.DataFrame | None = None) -> list[dict]:
     """Bugünün işleri: {'kategori','seviye'(kirmizi|sari|yesil),'kupe','ad','mesaj','tarih'}"""
@@ -307,12 +328,11 @@ def uyarilar(tablo: pd.DataFrame, hayvanlar: pd.DataFrame, olaylar: pd.DataFrame
         if sd is not None and not pd.isna(sd) and (bugun - sd).days >= esik_dogum:
             ekle("Doğumdan 14 ay geçti, gebe değil", "kirmizi", r,
                  f"Son doğum {tr_tarih(sd)} ({(bugun - sd).days // 30} ay önce); tohumlama / veteriner kontrolü gerekli", sd)
-    esik_duve = round(ayar_al(g, "duve_uyari_yas_ay") * ay_gun)
-    for _, r in sirada[sirada["Sınıf"].isin(["Buzağı", "Düve"]) & (sirada["Cinsiyet"] == "Dişi")].iterrows():
-        gun = yas_gun(r["Doğum Tarihi"], bugun)
-        if gun is not None and gun >= esik_duve and r["Üreme"] not in ("Gebe", "Gebe (kuruda)", "Tohumlandı", "Kuruda"):
-            ekle("Dişi 14 aylık: tohumlama zamanı", "sari", r,
-                 f"{gun // 30} aylık dişi, henüz tohumlanmadı (doğum {tr_tarih(tarih_oku(r['Doğum Tarihi']))})", tarih_oku(r["Doğum Tarihi"]))
+    yas_ay = ayar_al(g, "duve_uyari_yas_ay")
+    for _, r in genc_disiler(tablo, hayvanlar, olaylar, g, bugun).iterrows():
+        if r["_dolum"] <= bugun:
+            ekle(f"{yas_ay} ayını doldurdu: tohumlama yapılabilir", "sari", r,
+                 f"Doğum {tr_tarih(r['_dt'])}. {yas_ay} ayını {tr_tarih(r['_dolum'])} günü doldurdu, tohumlama yapılabilir.", r["_dolum"])
     kesilenler = set(o[o["Tür"] == "Sütten Kesim"]["Küpe No"])
     for _, r in sirada[sirada["Sınıf"] == "Buzağı"].iterrows():
         gun = yas_gun(r["Doğum Tarihi"], bugun)

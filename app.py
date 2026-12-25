@@ -1,8 +1,22 @@
 """Çiftlik sürü takip paneli (süt + besi) + tarla masrafları. Her çiftlik için ayrı kurulum: gizli ayarlarda [farm] ve Google Sheets."""
+import os
+import sys
+
 import streamlit as st
 
-import ortak
-import sayfalar
+# Sunucu güncellemeden sonra eski modülleri hafızada tutabiliyor; dosyası değişen varsa hepsi yeniden yüklenir.
+MODULLER = ("store", "logic", "boga", "pasaport", "ortak", "sayfalar")
+_zaman = {m: os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + ".py")) for m in MODULLER}
+if any(m in sys.modules and getattr(sys.modules[m], "_yuklenen", None) != _zaman[m] for m in MODULLER):
+    for m in MODULLER:
+        sys.modules.pop(m, None)
+
+import ortak  # noqa: E402
+import sayfalar  # noqa: E402
+
+for m in MODULLER:
+    if m in sys.modules:
+        sys.modules[m]._yuklenen = _zaman[m]
 
 st.set_page_config(page_title=ortak.ciftlik_adi(), page_icon=f"static/{ortak.ikon_adi()}-180.png", layout="wide", initial_sidebar_state="auto")
 

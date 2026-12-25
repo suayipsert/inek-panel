@@ -1,6 +1,7 @@
 """Panel sayfaları."""
 from __future__ import annotations
 
+import base64
 import html
 import io
 import re
@@ -838,11 +839,11 @@ def hayvan_karti(V: dict) -> None:
     roz = rozet(h["Sınıf"], "mavi") + " " + rozet(h["Durum"], "yesil" if h["Durum"] == "Sürüde" else "gri")
     if h["Sınıf"] in ("İnek", "Düve") and h["Durum"] == "Sürüde":
         roz += " " + rozet(str(r["Üreme"]), {"Gebe": "yesil", "Gebe (kuruda)": "yesil", "Tohumlandı": "sari", "Kuruda": "mavi"}.get(r["Üreme"], "gri"))
-    st.markdown(f"### {ad}  <span style='font-size:15px;color:{ortak.GRAY}'>{kupe}</span><br>{roz}", unsafe_allow_html=True)
     foto = d.foto_oku(kupe)
-    if foto:
-        st.image(foto, width=260)
-        _foto_sil(d, kupe, "Fotoğrafı sil", "Fotoğraf silindi.")
+    resim = f"<img src='data:image/jpeg;base64,{base64.b64encode(foto).decode()}' alt='Hayvanın fotoğrafı'>" if foto else "<div class='hk-yok'><span>🐄</span>Fotoğraf yok</div>"
+    st.markdown(f"<div class='hk-bas'>{resim}<div><b class='hk-ad'>{html.escape(str(ad))}</b><span class='hk-kupe'>{html.escape(kupe)}</span>{roz}</div></div>",
+                unsafe_allow_html=True)
+    _kart_foto(d, kupe, etik.get(kupe, kupe), bool(foto))
     boga_foto = d.foto_oku(kupe + BOGA_FOTO_EK)
     if boga_foto:
         with st.expander("Boğa pasaportu (son tohumlama)"):
@@ -973,6 +974,24 @@ def hayvan_karti(V: dict) -> None:
                     d.foto_yaz(kupe + ek, b"")
             d.sil("Hayvanlar", "Küpe No", kupe)
             _bildir_yenile(f"{etik.get(kupe, kupe)} silindi.")
+
+
+def _kart_foto(d, kupe: str, ad: str, var: bool) -> None:
+    """Karttan fotoğraf ekleme/değiştirme: dosya seçilince kendiliğinden kaydeder."""
+    with st.expander("📷 Fotoğrafı değiştir / sil" if var else "📷 Fotoğraf ekle"):
+        n = st.session_state.get("hk_foto_n", 0)
+        dosya = st.file_uploader("Kamera ile çekin ya da galeriden seçin", type=["jpg", "jpeg", "png", "webp"], key=f"hk_foto_{kupe}_{n}")
+        if dosya is not None:
+            try:
+                kucuk = _foto_kucult(dosya.getvalue())
+            except Exception:  # noqa: BLE001
+                st.error("Bu dosya fotoğraf olarak açılamadı. JPG veya PNG deneyin.")
+                return
+            d.foto_yaz(kupe, kucuk)
+            st.session_state["hk_foto_n"] = n + 1
+            _bildir_yenile(f"{ad} için fotoğraf kaydedildi.")
+        if var:
+            _foto_sil(d, kupe, "Fotoğrafı sil", "Fotoğraf silindi.")
 
 
 def _foto_sil(d, anahtar: str, yazi: str, mesaj: str) -> None:

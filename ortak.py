@@ -535,6 +535,10 @@ h3 {{ font-size:20px !important; }} h4 {{ font-size:17px !important; margin-top:
 .yk-s {{ display:flex; align-items:center; gap:14px; padding:10px 0; border-top:1px solid {LINE}; font-size:15px; line-height:1.4; }}
 .yk-g {{ min-width:72px; text-align:center; font-weight:700; color:#fff !important; background:{GREEN}; border-radius:99px; padding:5px 10px; white-space:nowrap; }} .yk-g.gec {{ background:{RED}; }}
 .kutular {{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-top:14px; }}
+.hk-bas {{ display:flex; gap:16px; align-items:center; margin:6px 0 10px; }} .hk-bas > div:last-child {{ min-width:0; line-height:1.9; }}
+.hk-bas img, .hk-yok {{ width:140px; height:140px; flex:none; border-radius:14px; border:1px solid {LINE}; object-fit:cover; }}
+.hk-yok {{ background:{GREEN_PALE}; color:{INK_SOFT}; font-size:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; }} .hk-yok span {{ font-size:44px; line-height:1.3; }}
+.hk-ad {{ display:block; font-size:24px; line-height:1.25; color:{GREEN}; overflow-wrap:anywhere; }} .hk-kupe {{ display:block; font-size:14px; color:{INK_SOFT}; }}
 .kutu {{ background:{CARD}; border:1px solid {LINE}; border-top:4px solid {GREEN}; border-radius:12px; padding:16px 8px 14px; text-align:center; box-shadow:0 2px 10px rgba(26,61,45,.06); }}
 .kutu-d {{ font-family:Georgia,serif; font-size:32px; font-weight:700; line-height:1.15; white-space:nowrap; }} .kutu-e {{ font-size:13px; color:{INK_SOFT}; margin-top:4px; line-height:1.3; }}
 .grafikler {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:14px; }}

@@ -5,8 +5,8 @@ import sys
 import time
 from playwright.sync_api import sync_playwright
 
-# Panel adresleri APP_URL gizli ayarından gelir (virgülle ayrılmış); yoksa iki inek paneli.
-URLLER = [u.strip() for u in (os.environ.get("APP_URL") or "https://ozen-ciftligi.streamlit.app/,https://tezel-ciftligi.streamlit.app/").split(",") if u.strip()]
+# Panel adresleri APP_URL gizli ayarından gelir (virgülle ayrılmış); yoksa üç çiftlik paneli.
+URLLER = [u.strip() for u in (os.environ.get("APP_URL") or "https://ozen-ciftligi.streamlit.app/,https://tezel-ciftligi.streamlit.app/,https://daban-ciftligi.streamlit.app/").split(",") if u.strip()]
 BEKLE_SN = int(os.environ.get("BEKLE_SN", "45"))
 
 
